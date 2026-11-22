@@ -48,6 +48,7 @@ class Category(Base):
     user_id = Column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     name = Column(String(100), nullable=False)
     icon = Column(String(50))
+    color = Column(String(7), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     # Связи

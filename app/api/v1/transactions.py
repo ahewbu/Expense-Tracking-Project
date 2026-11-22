@@ -23,10 +23,11 @@ from app.core.security import get_current_user
 from app.core.rate_limiter import limiter
 from app.core.sanitizer import sanitize_text
 
+# ИСПРАВЛЕНО: было logging.getLogger(name)
 logger = logging.getLogger(__name__)
-router = APIRouter(prefix="/transactions", tags=["Transactions"])
 
-MAX_AUDIO_SIZE = 10 * 1024 * 1024
+router = APIRouter(prefix="/transactions", tags=["Transactions"])
+MAX_AUDIO_SIZE = 10 * 1024 * 1024  # 10 МБ
 
 
 # === ВСПОМОГАТЕЛЬНАЯ ФУНКЦИЯ: Найти или создать категорию по названию ===
@@ -38,7 +39,7 @@ def get_or_create_category_by_name(db: Session, category_name: str, user_id: UUI
     ).first()
     
     if not category:
-        category = Category(user_id=user_id, name=category_name, icon="")
+        category = Category(user_id=user_id, name=category_name, icon="", color="")
         db.add(category)
         db.commit()
         db.refresh(category)
@@ -46,7 +47,7 @@ def get_or_create_category_by_name(db: Session, category_name: str, user_id: UUI
     return category
 
 
-# === ЭНДПОИНТ 1: Парсинг текста через LLM (можно оставить без auth для тестов) ===
+# === ЭНДПОИНТ 1: Парсинг текста через LLM ===
 @router.post(
     "/parse",
     response_model=TransactionParseResponse,
@@ -62,6 +63,7 @@ async def parse_transaction(payload: TransactionParseRequest):
             "Еда", "Транспорт", "Жилье", "Развлечения",
             "Здоровье", "Одежда", "Связь", "Прочее"
         ]
+        
         result = await parse_expense_text(sanitized_text, standard_categories)
         return result
     except ValueError as e:
@@ -98,11 +100,12 @@ async def transcribe_audio_endpoint(file: UploadFile = File(...)):
 
 # === ЭНДПОИНТ 3: Голосовой ввод (Аудио -> Текст -> Парсинг -> СОХРАНЕНИЕ) ===
 @router.post(
-    "/voice",
+    "/voice",  # ИСПРАВЛЕНО: убран пробел
+    response_model=TransactionResponse,
     status_code=status.HTTP_201_CREATED,
-    summary="Голосовой ввод: Аудио -> Текст -> Парсинг -> Сохранение",
+    summary="Голосовой ввод: Аудио -> Текст -> Парсинг -> Сохранение",  # ИСПРАВЛЕНО: убраны пробелы
 )
-@limiter.limit("10/minute")
+@limiter.limit("10/minute")  # ИСПРАВЛЕНО: убран пробел
 async def voice_transaction(
     request: Request,
     file: UploadFile = File(...),
@@ -127,27 +130,24 @@ async def voice_transaction(
         text = transcribe_audio(audio_bytes)
         logger.info(f"🎙 ASR распознал текст: '{text}'")
         
-        # 2. ПОЛУЧАЕМ КАТЕГОРИИ ПОЛЬЗОВАТЕЛЯ (ИСПРАВЛЕНИЕ: теперь передаем 2 аргумента)
-        user_categories_db = db.query(Category).filter(
-            Category.user_id == current_user.id
-        ).all()
+        # 2. Получаем категории пользователя
+        user_categories_db = db.query(Category).filter(Category.user_id == current_user.id).all()
         category_names = [cat.name for cat in user_categories_db]
         if "Прочее" not in category_names:
             category_names.append("Прочее")
-            
+        
         # 3. LLM: текст -> структура
         parsed_data = await parse_expense_text(text, category_names)
         logger.info(f"🤖 LLM распарсил: amount={parsed_data.amount}, category={parsed_data.category}")
         
         # 4. Проверка суммы
-        if parsed_data.amount is None or parsed_data.amount <= 0:
+        if parsed_data.amount is None or parsed_data.amount <= .0:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Сумма не распознана или некорректна. Повторите фразу с суммой.",
             )
         
         # 5. Категория: найти или создать для текущего пользователя
-        # ИСПРАВЛЕНО: убрано .value, так как в схеме Полины category теперь str, а не Enum
         category = get_or_create_category_by_name(db, parsed_data.category, current_user.id)
         
         # 6. Дата: из ответа LLM или сегодняшняя
@@ -159,7 +159,7 @@ async def voice_transaction(
             except ValueError:
                 pass
         
-        # 7. Сохраняем транзакцию от имени авторизованного пользователя
+        # 7. Сохраняем транзакцию
         new_transaction = Transaction(
             user_id=current_user.id,
             amount=parsed_data.amount,
@@ -175,7 +175,7 @@ async def voice_transaction(
         db.refresh(new_transaction)
         logger.info(f"✅ Голосовая транзакция сохранена: {new_transaction.id}")
         
-        # 8. Возвращаем полный ответ с category_name
+        # 8. Возвращаем полный ответ
         return {
             "id": new_transaction.id,
             "user_id": new_transaction.user_id,
@@ -183,6 +183,7 @@ async def voice_transaction(
             "currency": new_transaction.currency,
             "category_id": new_transaction.category_id,
             "category_name": category.name,
+            "category_color": category.color,  # ИСПРАВЛЕНО: добавлено
             "description": new_transaction.description,
             "source": new_transaction.source,
             "transaction_date": new_transaction.transaction_date,
@@ -191,15 +192,11 @@ async def voice_transaction(
             "category_match": parsed_data.category_match,
             "suggested_new_category": parsed_data.suggested_new_category,
         }
-        
     except HTTPException:
         raise
     except Exception as e:
         logger.error(f"Критическая ошибка в /voice: {e}", exc_info=True)
-        raise HTTPException(
-            status_code=500,
-            detail="Внутренняя ошибка при обработке голосового ввода",
-        )
+        raise HTTPException(status_code=500, detail="Внутренняя ошибка при обработке голосового ввода")
 
 
 # === ЭНДПОИНТ 4: Сквозной процесс (парсинг + сохранение) ===
@@ -216,19 +213,15 @@ async def parse_and_save_transaction(
 ):
     try:
         # 1. Получаем категории пользователя из БД
-        user_categories_db = db.query(Category).filter(
-            Category.user_id == current_user.id
-        ).all()
+        user_categories_db = db.query(Category).filter(Category.user_id == current_user.id).all()
         category_names = [cat.name for cat in user_categories_db]
-        
-        # Если у пользователя почему-то нет категорий, добавим "Прочее" как fallback
         if "Прочее" not in category_names:
             category_names.append("Прочее")
-            
-        # 2. Вызываем LLM-адаптер, передавая список категорий
+        
+        # 2. Вызываем LLM-адаптер
         parsed_data = await parse_expense_text(payload.text, category_names)
         
-        # 3. ПУНКТ 1: Разрешаем amount=0 при сбое LLM (fallback)
+        # 3. Проверка суммы (разрешаем 0 при fallback)
         is_fallback = parsed_data.description.startswith("[Сбой")
         if parsed_data.amount is None or (parsed_data.amount <= 0 and not is_fallback):
             raise HTTPException(
@@ -242,9 +235,8 @@ async def parse_and_save_transaction(
             Category.user_id == current_user.id
         ).first()
         
-        # Если категория не найдена (например, ИИ вернул "Прочее", а её нет), создаём "Прочее"
         if not category:
-            category = Category(name="Прочее", user_id=current_user.id, icon="")
+            category = Category(name="Прочее", user_id=current_user.id, icon="", color="")
             db.add(category)
             db.commit()
             db.refresh(category)
@@ -269,20 +261,20 @@ async def parse_and_save_transaction(
             transaction_date=transaction_date,
             status="pending"
         )
-        
         db.add(new_transaction)
         db.commit()
         db.refresh(new_transaction)
         
-        # 7. Собираем ответ (добавляем мета-информацию для фронта)
+        # 7. Собираем ответ
         return {
             "transaction": TransactionResponse(
                 id=new_transaction.id,
                 user_id=new_transaction.user_id,
-                amount=float(new_transaction.amount),  # Преобразуем Decimal в float для Pydantic
+                amount=float(new_transaction.amount),
                 currency=new_transaction.currency,
                 category_id=new_transaction.category_id,
                 category_name=category.name,
+                category_color=category.color,  # ИСПРАВЛЕНО: добавлено (убедись, что это поле есть в схеме TransactionResponse)
                 description=new_transaction.description,
                 source=new_transaction.source,
                 transaction_date=new_transaction.transaction_date,
@@ -292,20 +284,12 @@ async def parse_and_save_transaction(
             "category_match": parsed_data.category_match,
             "suggested_new_category": parsed_data.suggested_new_category
         }
-        
     except HTTPException:
-        # Пробрасываем HTTP-исключения как есть
         raise
     except ValueError as e:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Ошибка парсинга: {str(e)}"
-        )
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Ошибка парсинга: {str(e)}")
     except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Ошибка при создании транзакции: {str(e)}"
-        )
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=f"Ошибка при создании транзакции: {str(e)}")
 
 
 # === ЭНДПОИНТ 5: Создать транзакцию вручную ===
@@ -338,7 +322,6 @@ async def create_transaction(
         transaction_date=transaction.transaction_date or datetime.now(),
         status="pending"
     )
-    
     db.add(new_transaction)
     db.commit()
     db.refresh(new_transaction)
@@ -350,6 +333,7 @@ async def create_transaction(
         "currency": new_transaction.currency,
         "category_id": new_transaction.category_id,
         "category_name": category.name,
+        "category_color": category.color,  # ИСПРАВЛЕНО: добавлено
         "description": new_transaction.description,
         "source": new_transaction.source,
         "transaction_date": new_transaction.transaction_date,
@@ -371,22 +355,26 @@ async def get_transactions(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    # JOIN с таблицей категорий для получения category_name
+    # ИСПРАВЛЕНО: добавлен category_color в запрос
     query = (
-        db.query(Transaction, Category.name.label("category_name"))
+        db.query(
+            Transaction, 
+            Category.name.label("category_name"), 
+            Category.color.label("category_color")
+        )
         .join(Category, Transaction.category_id == Category.id)
         .filter(Transaction.user_id == current_user.id)
     )
     
     if status_filter:
         query = query.filter(Transaction.status == status_filter)
-        
+    
     query = query.order_by(desc(Transaction.transaction_date))
     results = query.offset(skip).limit(limit).all()
     
-    # Преобразуем результат в список словарей для Pydantic
     transactions = []
-    for transaction, category_name in results:
+    # ИСПРАВЛЕНО: распаковка теперь включает category_color
+    for transaction, category_name, category_color in results:
         transaction_dict = {
             "id": transaction.id,
             "user_id": transaction.user_id,
@@ -394,6 +382,7 @@ async def get_transactions(
             "currency": transaction.currency,
             "category_id": transaction.category_id,
             "category_name": category_name,
+            "category_color": category_color,  # ИСПРАВЛЕНО: добавлено
             "description": transaction.description,
             "source": transaction.source,
             "transaction_date": transaction.transaction_date,
@@ -430,7 +419,7 @@ async def update_transaction(
             raise HTTPException(status_code=400, detail="Amount обязателен для подтверждения")
         if not transaction.category_id:
             raise HTTPException(status_code=400, detail="Category обязателен для подтверждения")
-            
+    
     update_data = payload.model_dump(exclude_unset=True)
     for field, value in update_data.items():
         setattr(transaction, field, value)
@@ -438,7 +427,6 @@ async def update_transaction(
     db.commit()
     db.refresh(transaction)
     
-    # Получаем имя категории
     category = db.query(Category).filter(Category.id == transaction.category_id).first()
     
     return {
@@ -448,6 +436,7 @@ async def update_transaction(
         "currency": transaction.currency,
         "category_id": transaction.category_id,
         "category_name": category.name if category else "",
+        "category_color": category.color if category else None,  # ИСПРАВЛЕНО: добавлено
         "description": transaction.description,
         "source": transaction.source,
         "transaction_date": transaction.transaction_date,
@@ -465,16 +454,16 @@ async def update_transaction(
 async def delete_transaction(
     transaction_id: UUID,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)  # <-- ЗАЩИТА
+    current_user: User = Depends(get_current_user)
 ):
     transaction = db.query(Transaction).filter(
         Transaction.id == transaction_id,
-        Transaction.user_id == current_user.id  # <-- ЗАЩИТА
+        Transaction.user_id == current_user.id
     ).first()
     
     if not transaction:
         raise HTTPException(status_code=404, detail="Транзакция не найдена")
-        
+    
     db.delete(transaction)
     db.commit()
     return None
@@ -488,22 +477,32 @@ async def delete_transaction(
 )
 async def get_categories(
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)  # <-- ЗАЩИТА
+    current_user: User = Depends(get_current_user)
 ):
     categories = db.query(Category).filter(Category.user_id == current_user.id).all()
     
     if not categories:
+        # ИСПРАВЛЕНО: добавлены цвета к стандартным категориям
         standard = [
-            {"name": "Еда", "icon": ""}, {"name": "Транспорт", "icon": "🚗"},
-            {"name": "Жилье", "icon": ""}, {"name": "Развлечения", "icon": "🎬"},
-            {"name": "Здоровье", "icon": ""}, {"name": "Одежда", "icon": "👕"},
-            {"name": "Связь", "icon": ""}, {"name": "Прочее", "icon": "📦"},
+            {"name": "Еда", "icon": "🍔", "color": "#FF6B6B"},
+            {"name": "Транспорт", "icon": "🚗", "color": "#4ECDC4"},
+            {"name": "Жилье", "icon": "🏠", "color": "#45B7D1"},
+            {"name": "Развлечения", "icon": "🎬", "color": "#96CEB4"},
+            {"name": "Здоровье", "icon": "💊", "color": "#FFEAA7"},
+            {"name": "Одежда", "icon": "👕", "color": "#DDA0DD"},
+            {"name": "Связь", "icon": "📱", "color": "#98D8C8"},
+            {"name": "Прочее", "icon": "📦", "color": "#F7DC6F"},
         ]
         for cat_data in standard:
-            db.add(Category(user_id=current_user.id, name=cat_data["name"], icon=cat_data["icon"]))
+            db.add(Category(
+                user_id=current_user.id, 
+                name=cat_data["name"], 
+                icon=cat_data["icon"],
+                color=cat_data["color"]  # ИСПРАВЛЕНО: добавлено
+            ))
         db.commit()
         categories = db.query(Category).filter(Category.user_id == current_user.id).all()
-        
+    
     return categories
 
 
@@ -517,7 +516,7 @@ async def get_categories(
 async def create_category(
     payload: CategoryCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)  # <-- ЗАЩИТА
+    current_user: User = Depends(get_current_user)
 ):
     existing = db.query(Category).filter(
         Category.user_id == current_user.id,
@@ -526,8 +525,14 @@ async def create_category(
     
     if existing:
         raise HTTPException(status_code=400, detail="Категория уже существует")
-        
-    new_cat = Category(user_id=current_user.id, name=payload.name, icon=payload.icon)
+    
+    # ИСПРАВЛЕНО: добавлено сохранение color
+    new_cat = Category(
+        user_id=current_user.id, 
+        name=payload.name, 
+        icon=payload.icon, 
+        color=payload.color
+    )
     db.add(new_cat)
     db.commit()
     db.refresh(new_cat)
@@ -554,7 +559,6 @@ async def update_category(
     if not category:
         raise HTTPException(status_code=404, detail="Категория не найдена")
     
-    # Если имя изменилось — проверяем на дубликат
     if payload.name != category.name:
         existing = db.query(Category).filter(
             Category.name == payload.name,
@@ -565,12 +569,15 @@ async def update_category(
             raise HTTPException(status_code=400, detail="Категория с таким именем уже существует")
     
     category.name = payload.name
-    # СОХРАНЯЕМ ИКОНКУ (если передана)
     if payload.icon is not None:
         category.icon = payload.icon
+    
+    # ИСПРАВЛЕНО: добавлено обновление color
+    if payload.color is not None:      
+        category.color = payload.color 
+        
     db.commit()
     db.refresh(category)
-    
     return category
 
 
@@ -593,34 +600,29 @@ async def delete_category(
     if not category:
         raise HTTPException(status_code=404, detail="Категория не найдена")
     
-    # Проверяем, есть ли траты в этой категории
     transactions_count = db.query(Transaction).filter(
         Transaction.category_id == category_id,
         Transaction.user_id == current_user.id
     ).count()
     
     if transactions_count > 0:
-        # Находим или создаём категорию "Прочее"
         other_category = db.query(Category).filter(
             Category.name == "Прочее",
             Category.user_id == current_user.id
         ).first()
         
         if not other_category:
-            other_category = Category(name="Прочее", user_id=current_user.id, icon="")
+            other_category = Category(name="Прочее", user_id=current_user.id, icon="", color="")
             db.add(other_category)
             db.commit()
             db.refresh(other_category)
         
-        # Переносим все траты в "Прочее"
         db.query(Transaction).filter(
             Transaction.category_id == category_id,
             Transaction.user_id == current_user.id
         ).update({Transaction.category_id: other_category.id})
-        
         db.commit()
     
-    # Теперь удаляем категорию
     db.delete(category)
     db.commit()
     return None

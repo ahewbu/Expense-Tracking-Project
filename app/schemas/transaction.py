@@ -145,7 +145,8 @@ class TransactionResponse(BaseModel):
     amount: float
     currency: str
     category_id: UUID
-    category_name: str 
+    category_name: str
+    category_color: Optional[str] = None 
     description: str
     source: str
     transaction_date: datetime
@@ -159,6 +160,7 @@ class CategoryResponse(BaseModel):
     id: UUID
     name: str
     icon: Optional[str] = None
+    color: Optional[str] = None
     
     class Config:
         from_attributes = True
@@ -167,6 +169,7 @@ class CategoryResponse(BaseModel):
 class CategoryCreate(BaseModel):
     name: str = Field(..., example="Еда", min_length=1, max_length=100)
     icon: Optional[str] = Field(None, example="", max_length=50)
+    color: Optional[str] = Field(None, example="#FF5733", max_length=7)
 
     @field_validator('name')
     @classmethod

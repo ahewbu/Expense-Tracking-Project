@@ -43,6 +43,10 @@ api.interceptors.response.use(
       showToast('error', 'Файл слишком большой (макс. 10 МБ).');
     }
 
+    if (status === 502) {
+      showToast('warning', 'Сервер не успел обработать запрос. Попробуйте ещё раз.');
+    }
+
     if (!error.response) {
       const isTimeout =
         error.code === 'ECONNABORTED' || 
@@ -108,34 +112,56 @@ export const deleteTransaction = async (transactionId) => {
 
 // === Голосовой ввод: аудио -> /voice ===
 export const sendVoiceTransaction = async (uri) => {
-  const formData = new FormData();
-  let file;
+  const buildFormData = () => {
+    const formData = new FormData();
+    let file;
+    if (uri.startsWith('http') || uri.startsWith('blob:')) {
+      // handled below
+    } else {
+      file = { uri, name: 'voice.m4a', type: 'audio/m4a' };
+    }
+    formData.append('file', file);
+    return formData;
+  };
 
+  // Веб-путь: blob → File
+  let payload;
   if (uri.startsWith('http') || uri.startsWith('blob:')) {
     const resp = await fetch(uri);
     const blob = await resp.blob();
-    file = new File([blob], 'voice.m4a', { type: 'audio/m4a' });
+    payload = new FormData();
+    payload.append('file', new File([blob], 'voice.m4a', { type: 'audio/m4a' }));
   } else {
-    file = { uri, name: 'voice.m4a', type: 'audio/m4a' };
+    payload = buildFormData();
   }
 
-  formData.append('file', file);
+  const doRequest = () =>
+    api.post('/api/v1/transactions/voice', payload, { timeout: 90000 });
 
-  const response = await api.post('/api/v1/transactions/voice', formData, {
-    timeout: 120000,
-  });
-  return response.data;
+  try {
+    const response = await doRequest();
+    return response.data;
+  } catch (e) {
+    // Retry ровно 1 раз при 502 (Railway timeout) или сетевом обрыве
+    const retriable = e.response?.status === 502 || !e.response;
+    if (retriable) {
+      console.warn('🔁 Повтор голосового запроса после', e.response?.status || 'network error');
+      await new Promise((r) => setTimeout(r, 5000));
+      const response = await doRequest();
+      return response.data;
+    }
+    throw e;
+  }
 };
 
 // === Функции для авторизации ===
 
 export const login = async (email, password) => {
-  const formData = new FormData();
+  const formData = new URLSearchParams();
   formData.append('username', email);
   formData.append('password', password);
-
-  const response = await api.post('/api/v1/auth/login', formData, {
-    headers: { 'Content-Type': 'multipart/form-data' },
+  const response = await api.post('/api/v1/auth/login', formData.toString(), {
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
   });
   return response.data;
 };

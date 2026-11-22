@@ -1,5 +1,4 @@
 import os
-
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from slowapi.errors import RateLimitExceeded
@@ -9,8 +8,6 @@ from app.api.v1.auth import router as auth_router
 from app.api.v1.stats import router as stats_router
 from app.api.v1.insights import router as insights_router
 from app.core.rate_limiter import limiter, rate_limit_exceeded_handler
-
-   # Тест автодеплоя Railway
 
 app = FastAPI(
     title="Геленджик 2007 API",
@@ -24,14 +21,18 @@ app = FastAPI(
 ENV = os.getenv("ENV", "development")
 
 if ENV == "production":
-    # Продакшен: только конкретные домены
+    # Продакшен: разрешаем прод-домен + адреса локальной разработки для тестов фронта
     ALLOWED_ORIGINS = [
         "https://expense-tracking-project-production.up.railway.app",
-        # Когда задеплоишь фронт на Expo web / Vercel / Netlify — добавь его домен сюда:
-        # "https://твой-фронт.vercel.app",
+        "http://localhost:8081",       # Expo Web
+        "http://localhost:8082",       # Expo Web (альтернативный порт)
+        "http://127.0.0.1:8081",
+        "http://127.0.0.1:8082",
+        # Если тестируешь с телефона через Expo Go на прод-бэкенд, раскомментируй строку ниже и вставь свой локальный IP:
+        # "exp://192.168.1.XX:8081", 
     ]
 else:
-    # Разработка: разрешаем всё (для Swagger UI и локального фронта)
+    # Локальный Docker: разрешаем всё
     ALLOWED_ORIGINS = ["*"]
 
 app.add_middleware(
