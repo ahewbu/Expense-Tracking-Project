@@ -146,7 +146,8 @@ class TransactionResponse(BaseModel):
     currency: str
     category_id: UUID
     category_name: str
-    category_color: Optional[str] = None 
+    category_color: Optional[str] = None
+    category_icon: Optional[str] = None 
     description: str
     source: str
     transaction_date: datetime

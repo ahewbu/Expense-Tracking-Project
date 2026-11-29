@@ -19,8 +19,14 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    op.add_column('categories', sa.Column('color', sa.String(length=7), nullable=True))
+    bind = op.get_bind()
+    columns = [c["name"] for c in sa.inspect(bind).get_columns("categories")]
+    if "color" not in columns:
+        op.add_column("categories", sa.Column("color", sa.String(length=7), nullable=True))
 
 
 def downgrade() -> None:
-    op.drop_column('categories', 'color')
+    bind = op.get_bind()
+    columns = [c["name"] for c in sa.inspect(bind).get_columns("categories")]
+    if "color" in columns:
+        op.drop_column("categories", "color")
