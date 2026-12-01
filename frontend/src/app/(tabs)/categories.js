@@ -10,10 +10,8 @@ import { colors, radii, text as t } from '../../theme/theme';
 const isValidIonicon = (v) => typeof v === 'string' && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(v);
 const isValidHex = (v) => typeof v === 'string' && /^#[0-9A-Fa-f]{6}$/.test(v);
 
-// Уникальные иконки для пикера (без дублей от алиасов)
 const ICON_OPTIONS = [...new Set(Object.values(CATEGORY_STYLES).map((s) => s.icon))];
 
-// Сортировка: по алфавиту, «Прочее» всегда в конце
 const sortCategories = (list) =>
   [...(list || [])].sort((a, b) => {
     if (a.name === 'Прочее') return 1;
@@ -158,15 +156,18 @@ export default function CategoriesScreen() {
         </TouchableOpacity>
       </View>
 
+      {/* ФИКС ВЕБА: отключена виртуализация — рендерим все строки сразу */}
       <FlatList
         data={categories}
         keyExtractor={(item) => item.id}
         renderItem={renderCategory}
         contentContainerStyle={styles.listContent}
         ListEmptyComponent={<Text style={styles.empty}>Пока нет категорий</Text>}
+        disableVirtualization
+        initialNumToRender={categories.length || 1}
+        removeClippedSubviews={false}
       />
 
-      {/* Мини-меню */}
       <Modal visible={contextMenu.visible} transparent animationType="fade" onRequestClose={closeContextMenu}>
         <TouchableOpacity style={styles.contextOverlay} activeOpacity={1} onPress={closeContextMenu}>
           <View style={styles.contextMenu}>
@@ -183,7 +184,6 @@ export default function CategoriesScreen() {
         </TouchableOpacity>
       </Modal>
 
-      {/* Редактирование */}
       <Modal visible={editModal.visible} transparent animationType="slide" onRequestClose={() => setEditModal({ ...editModal, visible: false })}>
         <View style={styles.editOverlay}>
           <View style={styles.editModal}>
@@ -196,6 +196,7 @@ export default function CategoriesScreen() {
               maxLength={100}
             />
             <Text style={styles.iconLabel}>Иконка</Text>
+            {/* ФИКС ВЕБА: сетка иконок тоже не должна резаться до 10 */}
             <FlatList
               data={ICON_OPTIONS}
               numColumns={5}
@@ -213,6 +214,9 @@ export default function CategoriesScreen() {
                 </TouchableOpacity>
               )}
               style={styles.iconGrid}
+              disableVirtualization
+              initialNumToRender={ICON_OPTIONS.length}
+              removeClippedSubviews={false}
             />
             <View style={styles.editButtons}>
               <TouchableOpacity style={styles.cancelButton} onPress={() => setEditModal({ ...editModal, visible: false })}>
@@ -226,7 +230,6 @@ export default function CategoriesScreen() {
         </View>
       </Modal>
 
-      {/* Удаление */}
       <Modal visible={deleteModal.visible} transparent animationType="fade" onRequestClose={() => setDeleteModal({ visible: false, category: null })}>
         <View style={styles.deleteOverlay}>
           <View style={styles.deleteModal}>
@@ -246,7 +249,6 @@ export default function CategoriesScreen() {
         </View>
       </Modal>
 
-      {/* Добавление */}
       <Modal visible={addModalVisible} transparent animationType="slide" onRequestClose={() => setAddModalVisible(false)}>
         <View style={styles.editOverlay}>
           <View style={styles.editModal}>

@@ -1,57 +1,47 @@
-import { View, Text, FlatList, RefreshControl, Pressable, StyleSheet } from 'react-native';
+import { View, Text, FlatList, TouchableOpacity, RefreshControl, StyleSheet } from 'react-native';
 import { useFocusEffect, router } from 'expo-router';
 import { useState, useCallback, useRef } from 'react';
 import { getTransactions, deleteTransaction, updateTransaction } from '../../api/transactions';
-import { transactionsStyles } from '../../styles/transactionsStyles';
 import TransactionCard from '../../components/TransactionCard';
 import ActionModal from '../../components/ActionModal';
-
-const local = StyleSheet.create({
-  pendingItemHighlight: { backgroundColor: '#FEF3C7', borderRadius: 16, borderWidth: 1, borderColor: '#F59E0B' },
-  readyToConfirmHighlight: { backgroundColor: '#EEF2FF', borderWidth: 2, borderColor: '#6366F1' },
-});
-const styles = { ...transactionsStyles, ...local };
+import { showToast } from '../../utils/toast';
+import { colors, radii, text as t } from '../../theme/theme';
 
 export default function TransactionsScreen() {
   const [transactions, setTransactions] = useState([]);
   const [refreshing, setRefreshing] = useState(false);
-  const [modalVisible, setModalVisible] = useState(false);
-  const [selectedTransaction, setSelectedTransaction] = useState(null);
+  const [actionModal, setActionModal] = useState({ visible: false, transaction: null });
   const [pendingConfirmId, setPendingConfirmId] = useState(null);
+
   const lastTapTime = useRef(0);
 
-  const loadData = useCallback(async () => {
+  useFocusEffect(
+    useCallback(() => {
+      loadTransactions();
+    }, [])
+  );
+
+  const loadTransactions = async () => {
     try {
       const data = await getTransactions();
-      // Показываем ВСЕ траты (pending + confirmed)
-      const sorted = (data || []).sort(
-        (a, b) => new Date(b.transaction_date || b.created_at) - new Date(a.transaction_date || a.created_at)
-      );
-      setTransactions(sorted);
+      setTransactions(Array.isArray(data) ? data : []);
     } catch (e) {
-      console.error('Ошибка загрузки:', e);
+      console.error('Ошибка загрузки транзакций:', e);
+      showToast('error', 'Не удалось загрузить траты');
     }
-  }, []);
+  };
 
-  useFocusEffect(useCallback(() => { loadData(); }, [loadData]));
-
-  const onRefresh = useCallback(async () => {
+  const onRefresh = async () => {
     setRefreshing(true);
-    await loadData();
+    await loadTransactions();
     setRefreshing(false);
-  }, [loadData]);
+  };
 
-  const handleTransactionPress = async (item) => {
+  const handleTransactionPress = (item) => {
     if (item.status !== 'pending') return;
     const now = Date.now();
     if (now - lastTapTime.current < 1000 && pendingConfirmId === item.id) {
-      try {
-        await updateTransaction(item.id, { status: 'confirmed' });
-        await loadData();
-        setPendingConfirmId(null);
-      } catch (e) {
-        console.error('Ошибка подтверждения:', e);
-      }
+      handleConfirm(item);
     } else {
       setPendingConfirmId(item.id);
       lastTapTime.current = now;
@@ -59,84 +49,104 @@ export default function TransactionsScreen() {
     }
   };
 
-  const handleLongPress = (item) => {
-    setSelectedTransaction(item);
-    setModalVisible(true);
-  };
-
-  const handleDelete = async () => {
-    if (!selectedTransaction) return;
+  const handleConfirm = async (transaction) => {
     try {
-      await deleteTransaction(selectedTransaction.id);
-      setModalVisible(false);
-      setSelectedTransaction(null);
-      await loadData();
+      await updateTransaction(transaction.id, { status: 'confirmed' });
+      setPendingConfirmId(null);
+      await loadTransactions();
+      showToast('success', 'Трата подтверждена');
     } catch (e) {
-      console.error('Ошибка удаления:', e);
+      console.error('Ошибка подтверждения:', e);
+      showToast('error', 'Не удалось подтвердить трату');
     }
   };
 
-  const handleEdit = () => {
-    if (!selectedTransaction) return;
+  const handleLongPress = (item) => {
+    setActionModal({ visible: true, transaction: item });
+  };
+
+  const handleEdit = (item) => {
     router.push({
       pathname: '/edit-expense',
       params: {
-        id: selectedTransaction.id,
-        amount: String(selectedTransaction.amount),
-        category_id: selectedTransaction.category_id,
-        description: selectedTransaction.description,
-        transaction_date: selectedTransaction.transaction_date,
+        id: item.id,
+        amount: String(item.amount),
+        category_id: item.category_id,
+        description: item.description,
+        transaction_date: item.transaction_date,
       },
     });
-    setModalVisible(false);
+    setActionModal({ visible: false, transaction: null });
   };
+
+  const handleDelete = async (transactionId) => {
+    try {
+      await deleteTransaction(transactionId);
+      setActionModal({ visible: false, transaction: null });
+      await loadTransactions();
+      showToast('success', 'Трата удалена');
+    } catch (e) {
+      console.error('Ошибка удаления:', e);
+      showToast('error', 'Не удалось удалить трату');
+    }
+  };
+
+  const renderTransaction = ({ item }) => (
+    <TouchableOpacity
+      onPress={() => handleTransactionPress(item)}
+      onLongPress={() => handleLongPress(item)}
+      delayLongPress={500}
+      activeOpacity={0.7}
+    >
+      <TransactionCard
+        description={item.description}
+        categoryName={item.category_name || 'Прочее'}
+        date={item.transaction_date}
+        amount={item.amount}
+        status={item.status}
+        isReadyToConfirm={pendingConfirmId === item.id}
+        icon={item.category_icon}
+        color={item.category_color}
+      />
+    </TouchableOpacity>
+  );
 
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>Все траты</Text>
-      <Text style={styles.hint}>Двойное нажатие — подтвердить, долгое — действия</Text>
+      <View style={styles.header}>
+        <Text style={styles.title}>Все траты</Text>
+      </View>
 
+      {/* ФИКС ВЕБА: отключена виртуализация */}
       <FlatList
         data={transactions}
         keyExtractor={(item) => item.id}
-        renderItem={({ item }) => (
-          <Pressable
-            onPress={() => handleTransactionPress(item)}
-            onLongPress={() => handleLongPress(item)}
-            delayLongPress={500}
-            style={({ pressed }) => [
-              styles.pressable,
-              pressed && styles.pressableActive,
-              item.status === 'pending' && styles.pendingItemHighlight,
-              pendingConfirmId === item.id && styles.readyToConfirmHighlight,
-            ]}
-          >
-            <TransactionCard
-              description={item.description}
-              categoryName={item.category_name || 'Без категории'}
-              date={item.transaction_date}
-              amount={item.amount}
-              status={item.status}
-              isReadyToConfirm={pendingConfirmId === item.id}
-              icon={item.category_icon}      // ДОБАВИТЬ
-              color={item.category_color}    // ДОБАВИТЬ
-            />
-          </Pressable>
-        )}
+        renderItem={renderTransaction}
         contentContainerStyle={styles.listContent}
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#6366F1']} tintColor="#6366F1" />
-        }
         ListEmptyComponent={<Text style={styles.empty}>Пока нет трат</Text>}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+        }
+        disableVirtualization
+        initialNumToRender={transactions.length || 1}
+        removeClippedSubviews={false}
       />
 
       <ActionModal
-        visible={modalVisible}
-        title={selectedTransaction?.description || ''}
-        onClose={() => { setModalVisible(false); setSelectedTransaction(null); }}
-        onEdit={handleEdit}
-        onDelete={handleDelete}
+        visible={actionModal.visible}
+        title={actionModal.transaction?.description || ''}
+        onClose={() => setActionModal({ visible: false, transaction: null })}
+        onEdit={() => handleEdit(actionModal.transaction)}
+        onDelete={() => handleDelete(actionModal.transaction?.id)}
       />
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.bg },
+  header: { paddingHorizontal: 24, paddingVertical: 20 },
+  title: { ...t.h1 },
+  listContent: { paddingHorizontal: 24, paddingBottom: 100 },
+  empty: { ...t.body, color: colors.textMuted, textAlign: 'center', paddingVertical: 40 },
+});
