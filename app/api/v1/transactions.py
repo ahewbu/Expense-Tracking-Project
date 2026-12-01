@@ -286,12 +286,9 @@ async def delete_transaction(
 async def get_categories(
     db: Session = Depends(get_db), current_user: User = Depends(get_current_user),
 ):
-    categories = db.query(Category).filter(Category.user_id == current_user.id).all()
-    if not categories:
-        from app.core.default_categories import create_default_categories
-        create_default_categories(db, current_user.id)
-        categories = db.query(Category).filter(Category.user_id == current_user.id).all()
-    return categories
+    from app.core.default_categories import ensure_default_categories
+    ensure_default_categories(db, current_user.id)
+    return db.query(Category).filter(Category.user_id == current_user.id).all()
 
 
 @router.post("/categories", response_model=CategoryResponse, status_code=status.HTTP_201_CREATED, summary="Создать категорию")

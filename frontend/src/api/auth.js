@@ -8,7 +8,7 @@ const TOKEN_KEY = 'jwt_token';
 // Axios instance для авторизованных запросов
 const api = axios.create({
   baseURL: API_BASE_URL,
-  timeout: 10000,
+  timeout: 30000,
 });
 
 // Добавляем токен ко всем запросам автоматически

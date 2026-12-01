@@ -3,28 +3,30 @@ import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from 'expo-router';
 import { useState, useCallback } from 'react';
 import { getCategories, createCategory, updateCategory, deleteCategory } from '../../api/transactions';
-import { CATEGORY_STYLES } from '../../theme/icons';
+import { CATEGORY_STYLES, getCategoryStyle } from '../../theme/icons';
 import { showToast } from '../../utils/toast';
-import { sortCategories } from '../../utils/categories';
 import { colors, radii, text as t } from '../../theme/theme';
+
+const isValidIonicon = (v) => typeof v === 'string' && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(v);
+const isValidHex = (v) => typeof v === 'string' && /^#[0-9A-Fa-f]{6}$/.test(v);
+
+// Уникальные иконки для пикера (без дублей от алиасов)
+const ICON_OPTIONS = [...new Set(Object.values(CATEGORY_STYLES).map((s) => s.icon))];
+
+// Сортировка: по алфавиту, «Прочее» всегда в конце
+const sortCategories = (list) =>
+  [...(list || [])].sort((a, b) => {
+    if (a.name === 'Прочее') return 1;
+    if (b.name === 'Прочее') return -1;
+    return a.name.localeCompare(b.name, 'ru');
+  });
 
 export default function CategoriesScreen() {
   const [categories, setCategories] = useState([]);
   const [addModalVisible, setAddModalVisible] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState('');
-
-  // Мини-меню (редактировать/удалить)
   const [contextMenu, setContextMenu] = useState({ visible: false, category: null });
-
-  // Модалка редактирования
-  const [editModal, setEditModal] = useState({
-    visible: false,
-    categoryId: null,
-    name: '',
-    iconName: 'cube-outline',
-  });
-
-  // Модалка подтверждения удаления
+  const [editModal, setEditModal] = useState({ visible: false, categoryId: null, name: '', iconName: 'cube-outline' });
   const [deleteModal, setDeleteModal] = useState({ visible: false, category: null });
 
   useFocusEffect(
@@ -36,14 +38,13 @@ export default function CategoriesScreen() {
   const loadCategories = async () => {
     try {
       const data = await getCategories();
-      const sorted = sortCategories(data);
-      setCategories(sorted);
+      setCategories(sortCategories(Array.isArray(data) ? data : []));
     } catch (e) {
       console.error('Ошибка загрузки категорий:', e);
+      showToast('error', 'Не удалось загрузить категории');
     }
   };
 
-  // === Добавление категории ===
   const handleAddCategory = async () => {
     const trimmed = newCategoryName.trim();
     if (!trimmed) {
@@ -54,8 +55,9 @@ export default function CategoriesScreen() {
       showToast('error', 'Название содержит недопустимые символы');
       return;
     }
+    const capitalized = trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
     try {
-      await createCategory({ name: trimmed, icon: '' });
+      await createCategory({ name: capitalized, icon: '' });
       setNewCategoryName('');
       setAddModalVisible(false);
       await loadCategories();
@@ -69,25 +71,18 @@ export default function CategoriesScreen() {
     }
   };
 
-  // === Долгое нажатие → показать мини-меню ===
-  const handleLongPress = (category) => {
-    setContextMenu({ visible: true, category });
-  };
+  const handleLongPress = (category) => setContextMenu({ visible: true, category });
+  const closeContextMenu = () => setContextMenu({ visible: false, category: null });
 
-  const closeContextMenu = () => {
-    setContextMenu({ visible: false, category: null });
-  };
-
-  // === Редактирование ===
   const openEditModal = () => {
     const cat = contextMenu.category;
     if (!cat) return;
-    const style = CATEGORY_STYLES[cat.name] || { icon: 'cube-outline' };
+    const style = getCategoryStyle(cat.name);
     setEditModal({
       visible: true,
       categoryId: cat.id,
       name: cat.name,
-      iconName: style.icon,
+      iconName: isValidIonicon(cat.icon) ? cat.icon : style.icon,
     });
     closeContextMenu();
   };
@@ -103,10 +98,7 @@ export default function CategoriesScreen() {
       return;
     }
     try {
-      await updateCategory(editModal.categoryId, {
-        name: trimmed,
-        icon: editModal.iconName,
-      });
+      await updateCategory(editModal.categoryId, { name: trimmed, icon: editModal.iconName });
       setEditModal({ visible: false, categoryId: null, name: '', iconName: 'cube-outline' });
       await loadCategories();
     } catch (e) {
@@ -119,7 +111,6 @@ export default function CategoriesScreen() {
     }
   };
 
-  // === Удаление ===
   const openDeleteModal = () => {
     setDeleteModal({ visible: true, category: contextMenu.category });
     closeContextMenu();
@@ -137,18 +128,10 @@ export default function CategoriesScreen() {
     }
   };
 
-  // === Рендер категории ===
   const renderCategory = ({ item }) => {
-    // 1. Берем базовый стиль из нашего надежного маппинга
-    const style = CATEGORY_STYLES[item.name] || { icon: 'cube-outline', color: '#9CA3AF' };
-    
-    // 2. Проверяем, является ли item.icon валидным именем Ionicons (а не эмодзи из старой БД)
-    // Валидные имена иконок состоят только из латинских букв, цифр и дефисов (например, "fast-food")
-    const isValidIonicon = item.icon && /^[a-z0-9\-]+$/.test(item.icon);
-    
-    // 3. Используем иконку из БД только если она валидна, иначе берем из маппинга
-    const iconName = isValidIonicon ? item.icon : style.icon;
-
+    const base = getCategoryStyle(item.name);
+    const iconName = isValidIonicon(item.icon) ? item.icon : base.icon;
+    const iconColor = isValidHex(item.color) ? item.color : base.color;
     return (
       <TouchableOpacity
         style={styles.categoryCard}
@@ -156,8 +139,8 @@ export default function CategoriesScreen() {
         delayLongPress={500}
         activeOpacity={0.7}
       >
-        <View style={[styles.iconWrap, { backgroundColor: style.color + '22' }]}>
-          <Ionicons name={iconName} size={20} color={style.color} />
+        <View style={[styles.iconWrap, { backgroundColor: iconColor + '22' }]}>
+          <Ionicons name={iconName} size={20} color={iconColor} />
         </View>
         <View style={styles.categoryInfo}>
           <Text style={styles.categoryName}>{item.name}</Text>
@@ -168,7 +151,6 @@ export default function CategoriesScreen() {
 
   return (
     <View style={styles.container}>
-      {/* Заголовок */}
       <View style={styles.header}>
         <Text style={styles.title}>Категории</Text>
         <TouchableOpacity style={styles.addButton} onPress={() => setAddModalVisible(true)}>
@@ -176,7 +158,6 @@ export default function CategoriesScreen() {
         </TouchableOpacity>
       </View>
 
-      {/* Список */}
       <FlatList
         data={categories}
         keyExtractor={(item) => item.id}
@@ -185,7 +166,7 @@ export default function CategoriesScreen() {
         ListEmptyComponent={<Text style={styles.empty}>Пока нет категорий</Text>}
       />
 
-      {/* === Мини-меню (редактировать/удалить) === */}
+      {/* Мини-меню */}
       <Modal visible={contextMenu.visible} transparent animationType="fade" onRequestClose={closeContextMenu}>
         <TouchableOpacity style={styles.contextOverlay} activeOpacity={1} onPress={closeContextMenu}>
           <View style={styles.contextMenu}>
@@ -202,12 +183,11 @@ export default function CategoriesScreen() {
         </TouchableOpacity>
       </Modal>
 
-      {/* === Модалка редактирования === */}
+      {/* Редактирование */}
       <Modal visible={editModal.visible} transparent animationType="slide" onRequestClose={() => setEditModal({ ...editModal, visible: false })}>
         <View style={styles.editOverlay}>
           <View style={styles.editModal}>
             <Text style={styles.editTitle}>Редактировать</Text>
-
             <TextInput
               style={styles.editInput}
               value={editModal.name}
@@ -215,30 +195,25 @@ export default function CategoriesScreen() {
               placeholder="Название"
               maxLength={100}
             />
-
             <Text style={styles.iconLabel}>Иконка</Text>
             <FlatList
-              data={Object.entries(CATEGORY_STYLES)}
+              data={ICON_OPTIONS}
               numColumns={5}
-              keyExtractor={([name]) => name}
-              renderItem={({ item: [catName, catStyle] }) => (
+              keyExtractor={(icon) => icon}
+              renderItem={({ item: iconName }) => (
                 <TouchableOpacity
-                  style={[
-                    styles.iconOption,
-                    editModal.iconName === catStyle.icon && styles.iconOptionActive,
-                  ]}
-                  onPress={() => setEditModal({ ...editModal, iconName: catStyle.icon })}
+                  style={[styles.iconOption, editModal.iconName === iconName && styles.iconOptionActive]}
+                  onPress={() => setEditModal({ ...editModal, iconName })}
                 >
                   <Ionicons
-                    name={catStyle.icon}
+                    name={iconName}
                     size={22}
-                    color={editModal.iconName === catStyle.icon ? colors.lavender : colors.textMuted}
+                    color={editModal.iconName === iconName ? colors.lavender : colors.textMuted}
                   />
                 </TouchableOpacity>
               )}
               style={styles.iconGrid}
             />
-
             <View style={styles.editButtons}>
               <TouchableOpacity style={styles.cancelButton} onPress={() => setEditModal({ ...editModal, visible: false })}>
                 <Text style={styles.cancelText}>Отмена</Text>
@@ -251,16 +226,14 @@ export default function CategoriesScreen() {
         </View>
       </Modal>
 
-      {/* === Модалка подтверждения удаления === */}
+      {/* Удаление */}
       <Modal visible={deleteModal.visible} transparent animationType="fade" onRequestClose={() => setDeleteModal({ visible: false, category: null })}>
         <View style={styles.deleteOverlay}>
           <View style={styles.deleteModal}>
             <Ionicons name="trash" size={32} color={colors.terracotta} />
             <Text style={styles.deleteTitle}>Удалить категорию?</Text>
             <Text style={styles.deleteSubtitle}>{deleteModal.category?.name}</Text>
-            <Text style={styles.deleteWarning}>
-              Все траты будут перенесены в «Прочее»
-            </Text>
+            <Text style={styles.deleteWarning}>Все траты будут перенесены в «Прочее»</Text>
             <View style={styles.deleteButtons}>
               <TouchableOpacity style={styles.cancelButton} onPress={() => setDeleteModal({ visible: false, category: null })}>
                 <Text style={styles.cancelText}>Отмена</Text>
@@ -273,7 +246,7 @@ export default function CategoriesScreen() {
         </View>
       </Modal>
 
-      {/* === Модалка добавления === */}
+      {/* Добавление */}
       <Modal visible={addModalVisible} transparent animationType="slide" onRequestClose={() => setAddModalVisible(false)}>
         <View style={styles.editOverlay}>
           <View style={styles.editModal}>
@@ -303,138 +276,40 @@ export default function CategoriesScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 24,
-    paddingVertical: 20,
-  },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 24, paddingVertical: 20 },
   title: { ...t.h1 },
-  addButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.lavender,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
+  addButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.lavender, justifyContent: 'center', alignItems: 'center' },
   addButtonText: { color: '#FFFFFF', fontSize: 24, fontWeight: '600', lineHeight: 28 },
   listContent: { paddingHorizontal: 24, paddingBottom: 100 },
   empty: { ...t.body, color: colors.textMuted, textAlign: 'center', paddingVertical: 40 },
-
-  categoryCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.surface,
-    borderRadius: radii.card,
-    padding: 16,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  iconWrap: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 12,
-  },
+  categoryCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surface, borderRadius: radii.card, padding: 16, marginBottom: 12, borderWidth: 1, borderColor: colors.border },
+  iconWrap: { width: 40, height: 40, borderRadius: 12, justifyContent: 'center', alignItems: 'center', marginRight: 12 },
   categoryInfo: { flex: 1 },
   categoryName: { ...t.body },
-
   contextOverlay: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.3)' },
-  contextMenu: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.card,
-    paddingVertical: 8,
-    width: 200,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  contextItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    gap: 12,
-  },
+  contextMenu: { backgroundColor: colors.surface, borderRadius: radii.card, paddingVertical: 8, width: 200, borderWidth: 1, borderColor: colors.border },
+  contextItem: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12, gap: 12 },
   contextText: { ...t.body },
   contextDivider: { height: 1, backgroundColor: colors.border, marginHorizontal: 16 },
-
   editOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
-  editModal: {
-    backgroundColor: colors.surface,
-    borderTopLeftRadius: radii.card,
-    borderTopRightRadius: radii.card,
-    padding: 24,
-    paddingBottom: 32,
-  },
+  editModal: { backgroundColor: colors.surface, borderTopLeftRadius: radii.card, borderTopRightRadius: radii.card, padding: 24, paddingBottom: 32 },
   editTitle: { ...t.h2, marginBottom: 20 },
-  editInput: {
-    backgroundColor: colors.bg,
-    borderRadius: radii.button,
-    padding: 16,
-    fontSize: 16,
-    borderWidth: 1,
-    borderColor: colors.border,
-    marginBottom: 20,
-  },
+  editInput: { backgroundColor: colors.bg, borderRadius: radii.button, padding: 16, fontSize: 16, borderWidth: 1, borderColor: colors.border, marginBottom: 20 },
   iconLabel: { ...t.label, marginBottom: 12 },
   iconGrid: { maxHeight: 200, marginBottom: 20 },
-  iconOption: {
-    width: 56,
-    height: 56,
-    borderRadius: 12,
-    justifyContent: 'center',
-    alignItems: 'center',
-    margin: 4,
-    backgroundColor: colors.bg,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  iconOptionActive: {
-    borderColor: colors.lavender,
-    backgroundColor: colors.lavenderSoft,
-  },
+  iconOption: { width: 56, height: 56, borderRadius: 12, justifyContent: 'center', alignItems: 'center', margin: 4, backgroundColor: colors.bg, borderWidth: 1, borderColor: colors.border },
+  iconOptionActive: { borderColor: colors.lavender, backgroundColor: colors.lavenderSoft },
   editButtons: { flexDirection: 'row', gap: 12 },
-  cancelButton: {
-    flex: 1,
-    paddingVertical: 14,
-    borderRadius: radii.button,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: 'center',
-  },
+  cancelButton: { flex: 1, paddingVertical: 14, borderRadius: radii.button, borderWidth: 1, borderColor: colors.border, alignItems: 'center' },
   cancelText: { fontFamily: 'Ubuntu_500Medium', fontSize: 14, color: colors.textSecondary },
-  saveButton: {
-    flex: 1,
-    paddingVertical: 14,
-    borderRadius: radii.button,
-    backgroundColor: colors.lavender,
-    alignItems: 'center',
-  },
+  saveButton: { flex: 1, paddingVertical: 14, borderRadius: radii.button, backgroundColor: colors.lavender, alignItems: 'center' },
   saveText: { fontFamily: 'Ubuntu_500Medium', fontSize: 14, color: '#FFFFFF' },
-
   deleteOverlay: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.5)', padding: 24 },
-  deleteModal: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.card,
-    padding: 28,
-    width: '100%',
-    maxWidth: 320,
-    alignItems: 'center',
-  },
+  deleteModal: { backgroundColor: colors.surface, borderRadius: radii.card, padding: 28, width: '100%', maxWidth: 320, alignItems: 'center' },
   deleteTitle: { ...t.h2, marginTop: 12, marginBottom: 4 },
   deleteSubtitle: { ...t.body, color: colors.textMuted, marginBottom: 20 },
+  deleteWarning: { ...t.body, color: colors.textMuted, textAlign: 'center', marginBottom: 20 },
   deleteButtons: { flexDirection: 'row', gap: 12, width: '100%' },
-  deleteButton: {
-    flex: 1,
-    paddingVertical: 14,
-    borderRadius: radii.button,
-    backgroundColor: colors.terracotta,
-    alignItems: 'center',
-  },
+  deleteButton: { flex: 1, paddingVertical: 14, borderRadius: radii.button, backgroundColor: colors.terracotta, alignItems: 'center' },
   deleteButtonText: { fontFamily: 'Ubuntu_500Medium', fontSize: 14, color: '#FFFFFF' },
 });

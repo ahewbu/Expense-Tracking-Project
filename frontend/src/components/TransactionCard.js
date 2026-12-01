@@ -5,19 +5,23 @@ import { capitalizeFirst } from '../utils/text';
 import { getCategoryIcon, getCategoryColor } from '../theme/icons';
 import { colors, radii } from '../theme/theme';
 
-export default function TransactionCard({ 
-  description, 
-  categoryName, 
-  date, 
-  amount, 
-  status, 
+// Имя Ionicons: только латиница, цифры, дефисы (например "fast-food")
+const isValidIonicon = (v) => typeof v === 'string' && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(v);
+// Цвет из БД: строго #RRGGBB
+const isValidHex = (v) => typeof v === 'string' && /^#[0-9A-Fa-f]{6}$/.test(v);
+
+export default function TransactionCard({
+  description,
+  categoryName,
+  date,
+  amount,
+  status,
   isReadyToConfirm,
-  icon,      // НОВОЕ: иконка из БД
-  color,     // НОВОЕ: цвет из БД
+  icon,   // из БД (может быть эмодзи — тогда игнорируем)
+  color,  // из БД (может быть null — тогда маппинг)
 }) {
-  // Используем иконку и цвет из БД, если есть, иначе берем из маппинга
-  const iconName = icon || getCategoryIcon(categoryName);
-  const iconColor = color || getCategoryColor(categoryName);
+  const iconName = isValidIonicon(icon) ? icon : getCategoryIcon(categoryName);
+  const iconColor = isValidHex(color) ? color : getCategoryColor(categoryName);
   const isPending = status === 'pending';
 
   return (

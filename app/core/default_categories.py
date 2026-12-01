@@ -1,47 +1,50 @@
+from sqlalchemy.orm import Session
+from uuid import UUID
 from app.models.models import Category
-import logging
-
-logger = logging.getLogger(__name__)
 
 DEFAULT_CATEGORIES = [
-    {"name": "Продукты", "icon": "🛒", "color": "#FF6B6B"},
-    {"name": "Рестораны и кафе", "icon": "🍽️", "color": "#FFA07A"},
-    {"name": "Транспорт", "icon": "🚗", "color": "#4ECDC4"},
-    {"name": "Жильё и ЖКХ", "icon": "🏠", "color": "#45B7D1"},
-    {"name": "Связь и интернет", "icon": "📱", "color": "#98D8C8"},
-    {"name": "Здоровье", "icon": "💊", "color": "#FFEAA7"},
-    {"name": "Страхование", "icon": "🛡️", "color": "#A29BFE"},
-    {"name": "Развлечения", "icon": "🎬", "color": "#96CEB4"},
-    {"name": "Одежда и обувь", "icon": "👕", "color": "#DDA0DD"},
-    {"name": "Красота и уход", "icon": "💄", "color": "#F78FB3"},
-    {"name": "Электроника", "icon": "💻", "color": "#74B9FF"},
-    {"name": "Дом и ремонт", "icon": "🔧", "color": "#E17055"},
-    {"name": "Образование", "icon": "📚", "color": "#FDCB6E"},
-    {"name": "Путешествия", "icon": "✈️", "color": "#55EFC4"},
-    {"name": "Спорт", "icon": "🏋️", "color": "#00B894"},
-    {"name": "Подарки", "icon": "🎁", "color": "#E84393"},
-    {"name": "Дети", "icon": "🧸", "color": "#FAB1A0"},
-    {"name": "Питомцы", "icon": "🐾", "color": "#FF7675"},
-    {"name": "Финансы", "icon": "💳", "color": "#6C5CE7"},
-    {"name": "Прочее", "icon": "📦", "color": "#F7DC6F"},
+    {"name": "Продукты", "icon": "cart", "color": "#FF6B6B"},
+    {"name": "Рестораны и кафе", "icon": "fast-food", "color": "#FFA07A"},
+    {"name": "Транспорт", "icon": "car", "color": "#4ECDC4"},
+    {"name": "Жильё и ЖКХ", "icon": "home", "color": "#45B7D1"},
+    {"name": "Связь и интернет", "icon": "wifi", "color": "#98D8C8"},
+    {"name": "Здоровье", "icon": "medkit", "color": "#FFEAA7"},
+    {"name": "Страхование", "icon": "shield-checkmark", "color": "#A29BFE"},
+    {"name": "Развлечения", "icon": "game-controller", "color": "#96CEB4"},
+    {"name": "Одежда и обувь", "icon": "shirt", "color": "#DDA0DD"},
+    {"name": "Красота и уход", "icon": "sparkles", "color": "#F78FB3"},
+    {"name": "Электроника", "icon": "laptop", "color": "#74B9FF"},
+    {"name": "Дом и ремонт", "icon": "hammer", "color": "#E17055"},
+    {"name": "Образование", "icon": "school", "color": "#FDCB6E"},
+    {"name": "Путешествия", "icon": "airplane", "color": "#55EFC4"},
+    {"name": "Спорт", "icon": "bicycle", "color": "#00B894"},
+    {"name": "Подарки", "icon": "gift", "color": "#E84393"},
+    {"name": "Дети", "icon": "happy", "color": "#FAB1A0"},
+    {"name": "Питомцы", "icon": "paw", "color": "#FF7675"},
+    {"name": "Финансы", "icon": "card", "color": "#6C5CE7"},
+    {"name": "Прочее", "icon": "cube-outline", "color": "#F7DC6F"},
 ]
 
 
-def create_default_categories(db, user_id):
-    created_count = 0
-    for cat_data in DEFAULT_CATEGORIES:
-        exists = db.query(Category).filter(
-            Category.name == cat_data["name"],
-            Category.user_id == user_id
-        ).first()
-        if not exists:
+def ensure_default_categories(db: Session, user_id: UUID) -> None:
+    """Досоздаёт отсутствующие дефолтные категории. Идемпотентно."""
+    existing_names = {
+        c.name for c in db.query(Category).filter(Category.user_id == user_id).all()
+    }
+    added = False
+    for cat in DEFAULT_CATEGORIES:
+        if cat["name"] not in existing_names:
             db.add(Category(
-                name=cat_data["name"],
                 user_id=user_id,
-                icon=cat_data["icon"],
-                color=cat_data["color"],
+                name=cat["name"],
+                icon=cat["icon"],
+                color=cat["color"],
             ))
-            created_count += 1
-    if created_count > 0:
+            added = True
+    if added:
         db.commit()
-        logger.info(f"Создано {created_count} категорий для пользователя {user_id}")
+
+
+def create_default_categories(db: Session, user_id: UUID) -> None:
+    """Совместимость со старым вызовом из auth.py."""
+    ensure_default_categories(db, user_id)
