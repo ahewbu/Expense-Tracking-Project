@@ -136,6 +136,16 @@ async def parse_and_save_transaction(
         if "Прочее" not in category_names:
             category_names.append("Прочее")
         parsed_data = await parse_expense_text(payload.text, category_names)
+        #исправление ошибки прочее = exact
+        if parsed_data.category == "Прочее" and parsed_data.category_match == "exact":
+            if parsed_data.suggested_new_category:
+                parsed_data.category_match = "suggested"
+            else:
+                parsed_data.category_match = "unknown"
+            logger.warning(
+                f"⚠ Исправлен флаг category_match: 'Прочее' не может быть 'exact'. "
+                f"Установлен '{parsed_data.category_match}' для текста: '{payload.text[:50]}'"
+            )
         is_fallback = parsed_data.description.startswith("[Сбой")
         if parsed_data.amount is None or (parsed_data.amount <= 0 and not is_fallback):
             raise HTTPException(status_code=400, detail="Сумма не распознана")
