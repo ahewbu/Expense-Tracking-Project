@@ -282,11 +282,13 @@ async def generate_expense_insights_json(
     savings_base: float,
     transactions_text: str,
     start_date: str,
-    end_date: str
+    end_date: str,
+    optional_to_mandatory_ratio: float = 0.0,
+    overspending_flag: bool = False
 ) -> dict:
     """
     Генерирует JSON-инсайты с использованием контекста от бизнес-логики.
-    (НОВАЯ ВЕРСИЯ от Анны — используется в insights.py)
+    НОВАЯ ВЕРСИЯ: учитывает отношение опциональных к обязательным и флаг перерасхода.
     """
     logger.info(f"📊 Начало генерации JSON-инсайтов за период {start_date} - {end_date}")
     
@@ -299,7 +301,7 @@ async def generate_expense_insights_json(
         logger.error("Файл промпта insights_analyzer_v1.txt не найден")
         raise ValueError("Ошибка конфигурации: промпт для инсайтов не найден")
 
-    # 2. Подставляем данные через .replace() (чтобы не конфликтовать с JSON в промпте)
+    # 2. Подставляем данные через .replace()
     final_prompt = system_prompt
     final_prompt = final_prompt.replace("{start_date}", start_date)
     final_prompt = final_prompt.replace("{end_date}", end_date)
@@ -311,6 +313,10 @@ async def generate_expense_insights_json(
     final_prompt = final_prompt.replace("{health_label}", health_label)
     final_prompt = final_prompt.replace("{savings_base}", f"{savings_base:.0f}")
     final_prompt = final_prompt.replace("{transactions_text}", transactions_text.strip())
+    
+    # НОВЫЕ ПАРАМЕТРЫ
+    final_prompt = final_prompt.replace("{optional_to_mandatory_ratio}", f"{optional_to_mandatory_ratio:.2f}")
+    final_prompt = final_prompt.replace("{overspending_flag}", "ДА" if overspending_flag else "НЕТ")
 
     # 3. Получаем токен
     token = await get_gigachat_token()
@@ -328,8 +334,8 @@ async def generate_expense_insights_json(
             {"role": "system", "content": "Ты заботливый финансовый консультант. Отвечай СТРОГО валидным JSON. Никаких вступлений, никаких пояснений вне фигурных скобок {}."},
             {"role": "user", "content": final_prompt}
         ],
-        "temperature": 0.3,  # Снизили для более предсказуемого JSON
-        "max_tokens": 1000
+        "temperature": 0.3,
+        "max_tokens": 1200  # Увеличили для рекомендаций по накоплениям
     }
     
     try:
@@ -342,14 +348,12 @@ async def generate_expense_insights_json(
         raw_content = result["choices"][0]["message"]["content"].strip()
         logger.info(f"Raw LLM response (first 100 chars): {raw_content[:100]}")
         
-        # === ПУЛЕНЕПРОБИВАЕМЫЙ ПАРСИНГ JSON ===
-        # Ищем всё, что начинается с { и заканчивается на }, игнорируя любой текст до/после
+        # Пуленепробиваемый парсинг JSON
         json_match = re.search(r'\{.*\}', raw_content, re.DOTALL)
         
         if json_match:
             cleaned = json_match.group(0)
         else:
-            # Fallback: если фигурных скобок нет, пробуем старую очистку
             cleaned = raw_content.replace("```json", "").replace("```", "").strip()
             logger.warning("Фигурные скобки не найдены, применена базовая очистка")
         

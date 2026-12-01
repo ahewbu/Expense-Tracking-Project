@@ -2,7 +2,6 @@ from fastapi import APIRouter, Depends, Query, HTTPException
 from sqlalchemy.orm import Session
 from datetime import datetime, timedelta
 from typing import Optional, List, Dict
-import re
 
 from app.db import get_db
 from app.models.models import Transaction, User
@@ -18,16 +17,33 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/insights", tags=["AI Insights"])
 
-# Категории обязательных трат
-MANDATORY_CATEGORIES = {"Жилье", "Транспорт", "Связь", "Здоровье"}
+# === КАТЕГОРИИ ОБЯЗАТЕЛЬНЫХ ТРАТ (обновлено после миграции) ===
+MANDATORY_CATEGORIES = {
+    "Жильё и ЖКХ",       # было "Жилье"
+    "Транспорт",
+    "Связь и интернет",  # было "Связь"
+    "Здоровье",
+    "Страхование",
+}
 
-# Ключевые слова для анализа "Еды"
-FOOD_MANDATORY_KEYWORDS = {"продукт", "магазин", "супермаркет", "хлеб", "молоко", "овощ", "фрукт", "мясо", "рыба", "круп", "макарон"}
-FOOD_OPTIONAL_KEYWORDS = {"ресторан", "кафе", "доставк", "пицц", "суш", "ролл", "бургер", "кофе", "чай", "десерт", "морожен"}
+# Ключевые слова для анализа "Продуктов" (было "Еда")
+FOOD_MANDATORY_KEYWORDS = {
+    "продукт", "магазин", "супермаркет", "хлеб", "молоко", "овощ", 
+    "фрукт", "мясо", "рыба", "круп", "макарон", "пятерочк", "магнит", 
+    "перекресток", "вкусвилл", "ашан"
+}
+FOOD_OPTIONAL_KEYWORDS = {
+    "ресторан", "кафе", "доставк", "пицц", "суш", "ролл", "бургер", 
+    "кофе", "чай", "десерт", "морожен", "старбакс", "макдональдс", 
+    "kfc", "яндекс.еда", "delivery"
+}
 
 
 def classify_transaction(transaction: Transaction) -> str:
-    """Определяет тип транзакции: mandatory или optional."""
+    """
+    Определяет тип транзакции: mandatory или optional.
+    Обновлён под новые названия категорий после миграции.
+    """
     category_name = transaction.category.name if transaction.category else "Прочее"
     description = (transaction.description or "").lower()
     
@@ -35,68 +51,106 @@ def classify_transaction(transaction: Transaction) -> str:
     if category_name in MANDATORY_CATEGORIES:
         return "mandatory"
     
-    # Если категория "Еда" — анализируем описание
-    if category_name == "Еда":
+    # "Продукты" — по умолчанию обязательные, но если в описании ресторанная лексика — optional
+    if category_name == "Продукты":
         if any(keyword in description for keyword in FOOD_OPTIONAL_KEYWORDS):
             return "optional"
-        if any(keyword in description for keyword in FOOD_MANDATORY_KEYWORDS):
-            return "mandatory"
-        # По умолчанию считаем обязательной (продукты)
         return "mandatory"
+    
+    # "Рестораны и кафе" — всегда опциональные
+    if category_name == "Рестораны и кафе":
+        return "optional"
     
     # Остальные категории — опциональные
     return "optional"
 
 
-def calculate_financial_health(mandatory_ratio: float) -> Dict[str, str]:
+def calculate_financial_health(
+    mandatory_ratio: float, 
+    optional_ratio: float,
+    optional_to_mandatory_ratio: float
+) -> Dict[str, str]:
     """
-    Оценивает финансовое здоровье на основе доли обязательных трат.
-    mandatory_ratio передаётся как число от 0.0 до 1.0 (например, 0.5 = 50%)
+    Оценивает финансовое здоровье на основе:
+    1. Доли обязательных трат (mandatory_ratio)
+    2. Отношения опциональных к обязательным (optional_to_mandatory_ratio)
+    
+    mandatory_ratio: 0.0 до 1.0 (например, 0.5 = 50%)
+    optional_to_mandatory_ratio: например, 2.35 означает, что опциональных в 2.35 раза больше
     """
     
-    # ОТЛИЧНОЕ: Обязательных меньше 50%. 
-    # Это значит, что у пользователя теоретически есть 30% на желания и 20% на накопления.
+    # === КРИТИЧЕСКАЯ ПРОВЕРКА: перерасход на опциональное ===
+    # Если опциональных трат больше, чем обязательных в 2+ раза — это warning,
+    # даже если mandatory_ratio низкий (человек тратит на "хотелки" больше, чем на базовые нужды)
+    if optional_to_mandatory_ratio > 2.0:
+        return {
+            "score": "warning",
+            "label": "Требует внимания",
+            "explanation": (
+                f"Ваши опциональные траты превышают обязательные в {optional_to_mandatory_ratio:.1f} раза. "
+                f"Это означает, что вы тратите на развлечения и покупки значительно больше, чем на базовые потребности. "
+                f"Рекомендуем пересмотреть структуру расходов и начать формировать финансовую подушку."
+            )
+        }
+    
+    # === СТАНДАРТНАЯ ОЦЕНКА по mandatory_ratio ===
+    
+    # ОТЛИЧНОЕ: Обязательных меньше 50%
     if mandatory_ratio < 0.5:
         return {
             "score": "excellent",
             "label": "Отличное",
-            "explanation": "Ваши базовые расходы составляют менее половины бюджета. Это идеальная ситуация, которая оставляет достаточно места для накоплений и инвестиций."
+            "explanation": (
+                "Ваши базовые расходы составляют менее половины бюджета. "
+                "Это идеальная ситуация, которая оставляет достаточно места для накоплений и инвестиций."
+            )
         }
     
-    # ХОРОШЕЕ: Обязательных 50-60%. 
-    # Это здоровый баланс, но зона для накоплений уже немного сужается.
+    # ХОРОШЕЕ: Обязательных 50-60%
     elif mandatory_ratio < 0.6:
         return {
             "score": "good",
             "label": "Хорошее",
-            "explanation": "Обязательные траты в пределах 50-60%. Это здоровый баланс, но старайтесь регулярно откладывать хотя бы 10-15% дохода."
+            "explanation": (
+                "Обязательные траты в пределах 50-60%. Это здоровый баланс, "
+                "но старайтесь регулярно откладывать хотя бы 10-15% дохода."
+            )
         }
     
-    # НОРМАЛЬНОЕ: Обязательных 60-75%.
-    # Бюджет натянут. На желания и накопления остаётся мало места.
+    # НОРМАЛЬНОЕ: Обязательных 60-75%
     elif mandatory_ratio < 0.75:
         return {
             "score": "normal",
             "label": "Нормальное",
-            "explanation": "Обязательные траты занимают 60-75% бюджета. Это допустимо, но финансовая подушка безопасности формируется медленно. Будьте внимательны к опциональным тратам."
+            "explanation": (
+                "Обязательные траты занимают 60-75% бюджета. Это допустимо, "
+                "но финансовая подушка безопасности формируется медленно. "
+                "Будьте внимательны к опциональным тратам."
+            )
         }
     
-    # ТРЕБУЕТ ВНИМАНИЯ: Обязательных 75-85%.
-    # Опасная зона. Любая непредвиденная трата может привести к долгу.
+    # ТРЕБУЕТ ВНИМАНИЯ: Обязательных 75-85%
     elif mandatory_ratio < 0.85:
         return {
             "score": "warning",
             "label": "Требует внимания",
-            "explanation": "Обязательные траты занимают 75-85% бюджета. Это опасная зона: у вас почти не остаётся денег на накопления. Любая непредвиденная ситуация может создать финансовые трудности."
+            "explanation": (
+                "Обязательные траты занимают 75-85% бюджета. Это опасная зона: "
+                "у вас почти не остаётся денег на накопления. "
+                "Любая непредвиденная ситуация может создать финансовые трудности."
+            )
         }
     
-    # КРИТИЧЕСКОЕ: Обязательных больше 85%.
-    # Жизнь от зарплаты до зарплаты.
+    # КРИТИЧЕСКОЕ: Обязательных больше 85%
     else:
         return {
             "score": "critical",
             "label": "Критическое",
-            "explanation": "Обязательные траты превышают 85% бюджета. Это критическая ситуация, означающая жизнь 'от зарплаты до зарплаты'. Рекомендуется срочно пересмотреть базовые расходы или найти способы увеличить доход."
+            "explanation": (
+                "Обязательные траты превышают 85% бюджета. Это критическая ситуация, "
+                "означающая жизнь 'от зарплаты до зарплаты'. "
+                "Рекомендуется срочно пересмотреть базовые расходы или найти способы увеличить доход."
+            )
         }
 
 
@@ -170,15 +224,24 @@ async def get_ai_insights(
             category_totals[cat_name] = {"total": 0.0, "type": tx_type}
         category_totals[cat_name]["total"] += amount
     
-    # 4. Вычисляем ratios и health
+    # 4. Вычисляем ratios
     mandatory_ratio = (mandatory_total / total * 100) if total > 0 else 0
     optional_ratio = (optional_total / total * 100) if total > 0 else 0
-    health = calculate_financial_health(mandatory_ratio / 100)
     
-    # 5. Базовый savings_potential (30% от опциональных)
+    # НОВОЕ: отношение опциональных к обязательным (для detection перерасхода)
+    optional_to_mandatory_ratio = (optional_total / mandatory_total) if mandatory_total > 0 else 0
+    
+    # 5. Вычисляем health с учётом нового параметра
+    health = calculate_financial_health(
+        mandatory_ratio / 100,
+        optional_ratio / 100,
+        optional_to_mandatory_ratio
+    )
+    
+    # 6. Базовый savings_potential (30% от опциональных)
     savings_base = optional_total * 0.3
     
-    # 6. Формируем топ категорий
+    # 7. Формируем топ категорий
     top_categories = []
     for cat_name, data in sorted(category_totals.items(), key=lambda x: x[1]["total"], reverse=True)[:5]:
         percentage = (data["total"] / total * 100) if total > 0 else 0
@@ -189,9 +252,9 @@ async def get_ai_insights(
             type=data["type"]
         ))
     
-    # 7. Формируем текст транзакций для промпта
+    # 8. Формируем текст транзакций для промпта
     transactions_text = ""
-    for t in transactions[:20]:  # Ограничиваем для промпта
+    for t in transactions[:20]:
         amount = float(t.amount) if t.amount else 0.0
         cat_name = t.category.name if t.category else "Прочее"
         date_str = t.transaction_date.strftime("%Y-%m-%d") if t.transaction_date else "Неизвестно"
@@ -199,7 +262,10 @@ async def get_ai_insights(
         tx_type = classify_transaction(t)
         transactions_text += f"- {date_str} | {cat_name} | {amount:.0f} RUB | {desc} [{tx_type}]\n"
     
-    # 8. Вызываем LLM
+    # 9. НОВЫЙ СИГНАЛ для промпта: флаг перерасхода
+    overspending_flag = optional_to_mandatory_ratio > 2.0
+    
+    # 10. Вызываем LLM с новыми параметрами
     try:
         llm_response = await generate_expense_insights_json(
             total=total,
@@ -211,10 +277,13 @@ async def get_ai_insights(
             savings_base=savings_base,
             transactions_text=transactions_text,
             start_date=start_dt.strftime("%Y-%m-%d"),
-            end_date=end_dt.strftime("%Y-%m-%d")
+            end_date=end_dt.strftime("%Y-%m-%d"),
+            # НОВЫЕ ПАРАМЕТРЫ
+            optional_to_mandatory_ratio=optional_to_mandatory_ratio,
+            overspending_flag=overspending_flag
         )
         
-        # 9. Собираем финальный ответ
+        # 11. Собираем финальный ответ
         return InsightsResponse(
             period=PeriodInfo(
                 from_date=start_dt.strftime("%Y-%m-%d"),

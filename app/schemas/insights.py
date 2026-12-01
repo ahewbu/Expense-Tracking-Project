@@ -1,6 +1,5 @@
 from pydantic import BaseModel, Field
 from typing import List, Optional
-from datetime import date
 
 
 class CategoryStat(BaseModel):
@@ -46,9 +45,17 @@ class Summary(BaseModel):
     transactions_count: int = Field(..., description="Количество транзакций")
     average_check: float = Field(..., description="Средний чек")
     mandatory_total: float = Field(..., description="Сумма обязательных трат")
-    mandatory_ratio: float = Field(..., description="Доля обязательных (0-1)")
+    mandatory_ratio: float = Field(..., description="Доля обязательных (0-100)")
     optional_total: float = Field(..., description="Сумма опциональных трат")
-    optional_ratio: float = Field(..., description="Доля опциональных (0-1)")
+    optional_ratio: float = Field(..., description="Доля опциональных (0-100)")
+
+
+# === НОВОЕ: Модель для рекомендаций по накоплениям ===
+class SavingsAdvice(BaseModel):
+    """Рекомендации по формированию накоплений."""
+    monthly_goal: float = Field(..., description="Рекомендуемая сумма накоплений в месяц")
+    percentage_of_income: float = Field(..., description="Процент от общих трат (обычно 10-20%)")
+    text: str = Field(..., description="Мягкий совет по накоплениям")
 
 
 class InsightsResponse(BaseModel):
@@ -60,3 +67,6 @@ class InsightsResponse(BaseModel):
     patterns: List[str] = Field(..., description="Выявленные паттерны")
     recommendations: List[Recommendation]
     savings_potential: SavingsPotential
+    
+    # Теперь SavingsAdvice объявлен выше, и эта строка сработает корректно
+    savings_advice: Optional[SavingsAdvice] = Field(None, description="Рекомендации по формированию накоплений")
