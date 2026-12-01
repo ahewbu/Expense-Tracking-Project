@@ -19,7 +19,7 @@ logging.basicConfig(
 load_dotenv()
 
 # Импортируем схему, которую создала Полина
-from app.schemas.transaction import TransactionParseResponse, CategoryName
+from app.schemas.transaction import TransactionParseResponse
 
 # Настройка логирования
 logger = logging.getLogger(__name__)

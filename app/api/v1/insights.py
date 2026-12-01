@@ -283,7 +283,18 @@ async def get_ai_insights(
             overspending_flag=overspending_flag
         )
         
-        # 11. Собираем финальный ответ
+                # 11. Собираем финальный ответ
+        
+        # 🛡 ЗАЩИТНЫЙ МЕХАНИЗМ: Если LLM "забыла" вернуть savings_advice, генерируем его на бэкенде
+        savings_advice_data = llm_response.get("savings_advice")
+        if not savings_advice_data:
+            monthly_goal = round(total * 0.1, 2)  # 10% от общих трат
+            savings_advice_data = {
+                "monthly_goal": monthly_goal,
+                "percentage_of_income": 10.0,
+                "text": f"Попробуйте откладывать около {monthly_goal:.0f} RUB ежемесячно (10% от ваших трат). Это поможет сформировать надежную финансовую подушку безопасности за 6-12 месяцев."
+            }
+
         return InsightsResponse(
             period=PeriodInfo(
                 from_date=start_dt.strftime("%Y-%m-%d"),
@@ -310,7 +321,9 @@ async def get_ai_insights(
                 total=savings_base,
                 percentage=(savings_base / total * 100) if total > 0 else 0,
                 text=llm_response.get("savings_potential_text", f"При оптимизации опциональных трат вы можете сэкономить около {savings_base:.0f} RUB")
-            )
+            ),
+            # 👇 ДОБАВЛЯЕМ ЭТУ СТРОКУ, чтобы поле больше никогда не было null
+            savings_advice=savings_advice_data
         )
         
     except ValueError as e:
