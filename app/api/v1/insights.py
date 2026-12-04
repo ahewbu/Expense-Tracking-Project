@@ -19,9 +19,9 @@ router = APIRouter(prefix="/insights", tags=["AI Insights"])
 
 # === КАТЕГОРИИ ОБЯЗАТЕЛЬНЫХ ТРАТ (обновлено после миграции) ===
 MANDATORY_CATEGORIES = {
-    "Жильё и ЖКХ",       # было "Жилье"
+    "Жильё и ЖКХ",       
     "Транспорт",
-    "Связь и интернет",  # было "Связь"
+    "Связь и интернет",  
     "Здоровье",
     "Страхование",
 }
@@ -66,58 +66,57 @@ def classify_transaction(transaction: Transaction) -> str:
 
 
 def calculate_financial_health(
-    mandatory_ratio: float, 
+    mandatory_ratio: float,
     optional_ratio: float
 ) -> Dict[str, str]:
     """
-    Оценивает финансовое здоровье на основе реалистичных финансовых правил.
-    mandatory_ratio и optional_ratio передаются как доли от 0.0 до 1.0 (например, 0.35 = 35%)
+    Оценивает БАЛАНС РАСХОДОВ (не "финансовое здоровье" в широком смысле).
+    Мы оцениваем структуру расходов: насколько она смещена в сторону обязательных или опциональных трат.
+    
+    mandatory_ratio и optional_ratio — доли от 0.0 до 1.0, в сумме дают 1.0.
     """
     
-    # 1. КРИТИЧЕСКАЯ СИТУАЦИЯ: Обязательные траты съедают почти весь бюджет
-    # У человека не остаётся денег ни на жизнь, ни на сбережения.
-    if mandatory_ratio > 0.75:
+    # 1. Обязательные съедают почти весь бюджет — подушку не собрать
+    if mandatory_ratio >= 0.85:
         return {
             "score": "critical",
-            "label": "Критическое",
-            "explanation": "Обязательные траты превышают 75% бюджета. Это критическая ситуация: вы живёте 'от зарплаты до зарплаты'. Любая непредвиденная трата может привести к долгам."
+            "label": "Критический",
+            "explanation": "Почти все деньги уходят на обязательные платежи. Любая неожиданная трата может стать проблемой."
         }
     
-    # 2. ЗОНА РИСКА: "Жизнь на широкую ногу"
-    # Даже если обязательные траты низкие, тратить больше ПОЛОВИНЫ бюджета на развлечения и покупки — опасно.
-    # Это главный фикс для нашего trap-пользователя (65% опциональных).
-    if optional_ratio > 0.50:
+    if mandatory_ratio >= 0.75:
         return {
             "score": "warning",
-            "label": "Требует внимания",
-            "explanation": "Ваши опциональные траты составляют более 50% бюджета. Даже при низких обязательных расходах, такая структура не позволяет формировать сбережения и создаёт риски при изменении дохода."
+            "label": "Напряжённый",
+            "explanation": "Большая часть расходов — обязательные платежи. На накопления и развлечения остаётся очень мало."
         }
     
-    # 3. ДИСБАЛАНС: Опциональные траты непропорционально высоки по сравнению с обязательными
-    # Дополнительная страховка: если обязательные, скажем, 40%, а опциональные 60% (отношение 1.5).
-    # Это не "critical", но и не "excellent".
-    if mandatory_ratio > 0 and (optional_ratio / mandatory_ratio) > 1.5:
+    # 2. Перекос в сторону "хотелок"
+    if optional_ratio > 0.60:
+        return {
+            "score": "warning",
+            "label": "Дисбаланс",
+            "explanation": f"Необязательные покупки занимают {optional_ratio*100:.0f}% расходов — это больше, чем базовые нужды. Подумайте, можно ли часть этих денег откладывать."
+        }
+    
+    if optional_ratio > 0.45:
         return {
             "score": "normal",
-            "label": "Нормальное",
-            "explanation": "Ваши базовые расходы в норме, но опциональные траты заметно их превышают. Попробуйте перенаправить часть этих средств на формирование финансовой подушки."
-        }
-
-    # 4. ОТЛИЧНЫЙ БАЛАНС: Обязательные < 50%, Опциональные < 40%
-    # Это оставляет минимум 10% бюджета на реальные сбережения.
-    if mandatory_ratio < 0.50 and optional_ratio < 0.40:
-        return {
-            "score": "excellent",
-            "label": "Отличное",
-            "explanation": "Идеальный баланс! Ваши базовые расходы контролируемы, а траты на желания не превышают разумных пределов. У вас есть потенциал для регулярных накоплений."
+            "label": "Умеренный",
+            "explanation": "Расходы распределены нормально, но необязательных трат довольно много. Можно немного сократить их и начать откладывать."
         }
     
-    # 5. ХОРОШИЙ БАЛАНС: Всё в пределах нормы, но можно лучше
-    # Например: mandatory 45%, optional 45% (остается 10%)
+    if optional_ratio > 0.35:
+        return {
+            "score": "good",
+            "label": "Сбалансированный",
+            "explanation": "Хороший баланс между обязательными и необязательными тратами. Всё под контролем."
+        }
+    
     return {
-        "score": "good",
-        "label": "Хорошее",
-        "explanation": "Здоровый финансовый баланс. Вы контролируете обязательные расходы, но есть небольшой потенциал для оптимизации опциональных трат в пользу сбережений."
+        "score": "excellent",
+        "label": "Отличный",
+        "explanation": "Отличная структура расходов: основные деньги идут на базовые нужды, а необязательные траты умеренные. У вас есть возможность регулярно откладывать."
     }
 
 @router.get(
@@ -198,7 +197,10 @@ async def get_ai_insights(
     optional_to_mandatory_ratio = (optional_total / mandatory_total) if mandatory_total > 0 else 0
     
     # 5. Вычисляем health с учётом нового параметра
-    health = calculate_financial_health(mandatory_ratio / 100, optional_ratio / 100)
+    health = calculate_financial_health(
+        mandatory_ratio / 100,
+        optional_ratio / 100
+    )
     
     # 6. Базовый savings_potential (30% от опциональных)
     savings_base = optional_total * 0.3
@@ -213,6 +215,11 @@ async def get_ai_insights(
             percentage=percentage,
             type=data["type"]
         ))
+
+    # 7.5. Формируем точные цифры по категориям для промпта (чтобы LLM не выдумывала)
+    category_stats_text = ""
+    for cat_name, data in sorted(category_totals.items(), key=lambda x: x[1]["total"], reverse=True):
+        category_stats_text += f"- {cat_name}: {data['total']:.0f} RUB ({data['type']})\n"
     
     # 8. Формируем текст транзакций для промпта
     transactions_text = ""
@@ -225,7 +232,7 @@ async def get_ai_insights(
         transactions_text += f"- {date_str} | {cat_name} | {amount:.0f} RUB | {desc} [{tx_type}]\n"
     
     # 9. НОВЫЙ СИГНАЛ для промпта: флаг перерасхода
-    overspending_flag = optional_to_mandatory_ratio > 2.0
+    overspending_flag = health["score"] in ("warning", "critical")
     
     # 10. Вызываем LLM с новыми параметрами
     try:
@@ -240,9 +247,9 @@ async def get_ai_insights(
             transactions_text=transactions_text,
             start_date=start_dt.strftime("%Y-%m-%d"),
             end_date=end_dt.strftime("%Y-%m-%d"),
-            # НОВЫЕ ПАРАМЕТРЫ
             optional_to_mandatory_ratio=optional_to_mandatory_ratio,
-            overspending_flag=overspending_flag
+            overspending_flag=overspending_flag,
+            category_stats_text=category_stats_text
         )
         
                 # 11. Собираем финальный ответ
@@ -253,7 +260,7 @@ async def get_ai_insights(
             monthly_goal = round(total * 0.1, 2)  # 10% от общих трат
             savings_advice_data = {
                 "monthly_goal": monthly_goal,
-                "percentage_of_income": 10.0,
+                "percentage_of_expenses": 10.0,
                 "text": f"Попробуйте откладывать около {monthly_goal:.0f} RUB ежемесячно (10% от ваших трат). Это поможет сформировать надежную финансовую подушку безопасности за 6-12 месяцев."
             }
 

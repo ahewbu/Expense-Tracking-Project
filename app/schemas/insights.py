@@ -54,7 +54,7 @@ class Summary(BaseModel):
 class SavingsAdvice(BaseModel):
     """Рекомендации по формированию накоплений."""
     monthly_goal: float = Field(..., description="Рекомендуемая сумма накоплений в месяц")
-    percentage_of_income: float = Field(..., description="Процент от общих трат (обычно 10-20%)")
+    percentage_of_expenses: float = Field(..., description="Процент от общих трат (обычно 10-20%)")
     text: str = Field(..., description="Мягкий совет по накоплениям")
 
 

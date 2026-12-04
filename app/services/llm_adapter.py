@@ -284,7 +284,8 @@ async def generate_expense_insights_json(
     start_date: str,
     end_date: str,
     optional_to_mandatory_ratio: float = 0.0,
-    overspending_flag: bool = False
+    overspending_flag: bool = False,
+    category_stats_text: str = ""
 ) -> dict:
     """
     Генерирует JSON-инсайты с использованием контекста от бизнес-логики.
@@ -317,6 +318,7 @@ async def generate_expense_insights_json(
     # НОВЫЕ ПАРАМЕТРЫ
     final_prompt = final_prompt.replace("{optional_to_mandatory_ratio}", f"{optional_to_mandatory_ratio:.2f}")
     final_prompt = final_prompt.replace("{overspending_flag}", "ДА" if overspending_flag else "НЕТ")
+    final_prompt = final_prompt.replace("{category_stats_text}", category_stats_text.strip()) 
 
     # 3. Получаем токен
     token = await get_gigachat_token()
