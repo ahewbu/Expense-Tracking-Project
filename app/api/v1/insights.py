@@ -251,6 +251,36 @@ async def get_ai_insights(
             overspending_flag=overspending_flag,
             category_stats_text=category_stats_text
         )
+
+        # 10.5. 🛡 ЗАЩИТНЫЙ МЕХАНИЗМ: Исправляем галлюцинации LLM в рекомендациях
+        # Нейросеть может выдумать цифру в поле 'current'. Мы берем реальные данные из category_totals.
+        raw_recommendations = llm_response.get("recommendations", [])
+        fixed_recommendations = []
+        
+        for rec in raw_recommendations:
+            cat_name = rec.get("category")
+            # Если категория есть в наших точных данных
+            if cat_name in category_totals:
+                actual_total = category_totals[cat_name]["total"]
+                suggested = rec.get("suggested", actual_total * 0.7)
+                
+                # Честно считаем экономику: реальная сумма - предложенная
+                savings = max(0.0, actual_total - suggested)
+                
+                # Перезаписываем выдуманные цифры на реальные
+                rec["current"] = actual_total
+                rec["savings"] = savings
+                
+                # Если LLM предложила сократить до суммы, которая больше или равна текущей,
+                # такая рекомендация бессмысленна — отбрасываем её.
+                if suggested < actual_total:
+                    fixed_recommendations.append(rec)
+            else:
+                # Если категории нет в топах (редкий случай), оставляем как есть
+                fixed_recommendations.append(rec)
+                
+        # Заменяем сырые рекомендации на исправленные
+        llm_response["recommendations"] = fixed_recommendations
         
                 # 11. Собираем финальный ответ
         
