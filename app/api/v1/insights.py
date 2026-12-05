@@ -252,25 +252,29 @@ async def get_ai_insights(
             category_stats_text=category_stats_text
         )
 
-        # 10.5. 🛡 ЗАЩИТНЫЙ МЕХАНИЗМ: Исправляем галлюцинации LLM в рекомендациях
+                # 10.5. 🛡 ЗАЩИТНЫЙ МЕХАНИЗМ: Исправляем галлюцинации LLM в рекомендациях
         raw_recommendations = llm_response.get("recommendations", [])
         fixed_recommendations = []
         
-        # Собираем имена топ-5 категорий (только их показываем пользователю)
+        # Собираем имена топ-5 категорий
         top_5_categories = set()
         for cat_name, data in sorted(category_totals.items(), key=lambda x: x[1]["total"], reverse=True)[:5]:
             top_5_categories.add(cat_name)
         
         for rec in raw_recommendations:
             cat_name = rec.get("category")
+            actual_total = category_totals.get(cat_name, {}).get("total", 0)
             
-            # Фильтр 1: категория должна быть в топ-5
-            if cat_name not in top_5_categories:
+            # Фильтр 1: Категория должна быть в топ-5 ИЛИ быть значимой (>5% от общего бюджета)
+            # Это спасает "Прочее", если там скопились дорогие подписки
+            is_in_top5 = cat_name in top_5_categories
+            is_significant = (actual_total / total > 0.05) if total > 0 else False
+            
+            if not is_in_top5 and not is_significant:
                 continue
             
-            # Фильтр 2: категория должна быть в наших точных данных
-            if cat_name in category_totals:
-                actual_total = category_totals[cat_name]["total"]
+            # Фильтр 2: Честная математика (только если категория реально есть в данных)
+            if actual_total > 0:
                 suggested = rec.get("suggested", actual_total * 0.7)
                 savings = max(0.0, actual_total - suggested)
                 
