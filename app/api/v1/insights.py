@@ -253,35 +253,34 @@ async def get_ai_insights(
         )
 
         # 10.5. 🛡 ЗАЩИТНЫЙ МЕХАНИЗМ: Исправляем галлюцинации LLM в рекомендациях
-        # Нейросеть может выдумать цифру в поле 'current'. Мы берем реальные данные из category_totals.
         raw_recommendations = llm_response.get("recommendations", [])
         fixed_recommendations = []
         
+        # Собираем имена топ-5 категорий (только их показываем пользователю)
+        top_5_categories = set()
+        for cat_name, data in sorted(category_totals.items(), key=lambda x: x[1]["total"], reverse=True)[:5]:
+            top_5_categories.add(cat_name)
+        
         for rec in raw_recommendations:
             cat_name = rec.get("category")
-            # Если категория есть в наших точных данных
+            
+            # Фильтр 1: категория должна быть в топ-5
+            if cat_name not in top_5_categories:
+                continue
+            
+            # Фильтр 2: категория должна быть в наших точных данных
             if cat_name in category_totals:
                 actual_total = category_totals[cat_name]["total"]
                 suggested = rec.get("suggested", actual_total * 0.7)
-                
-                # Честно считаем экономику: реальная сумма - предложенная
                 savings = max(0.0, actual_total - suggested)
                 
-                # Перезаписываем выдуманные цифры на реальные
                 rec["current"] = actual_total
                 rec["savings"] = savings
                 
-                # Если LLM предложила сократить до суммы, которая больше или равна текущей,
-                # такая рекомендация бессмысленна — отбрасываем её.
                 if suggested < actual_total:
                     fixed_recommendations.append(rec)
-            else:
-                # Если категории нет в топах (редкий случай), оставляем как есть
-                fixed_recommendations.append(rec)
-                
-        # Заменяем сырые рекомендации на исправленные
-        llm_response["recommendations"] = fixed_recommendations
         
+        llm_response["recommendations"] = fixed_recommendations
                 # 11. Собираем финальный ответ
         
         # 🛡 ЗАЩИТНЫЙ МЕХАНИЗМ: Если LLM "забыла" вернуть savings_advice, генерируем его на бэкенде
@@ -319,7 +318,8 @@ async def get_ai_insights(
             savings_potential=SavingsPotential(
                 total=savings_base,
                 percentage=(savings_base / total * 100) if total > 0 else 0,
-                text=llm_response.get("savings_potential_text", f"При оптимизации опциональных трат вы можете сэкономить около {savings_base:.0f} RUB")
+                # Жёстко подставляем точную цифру — LLM не может её изменить
+                text=f"Оптимизация опциональных категорий может привести к ежемесячной экономии в размере около {savings_base:.0f} RUB, что является значительным резервом для ваших финансов."
             ),
             # 👇 ДОБАВЛЯЕМ ЭТУ СТРОКУ, чтобы поле больше никогда не было null
             savings_advice=savings_advice_data
