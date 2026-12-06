@@ -9,7 +9,7 @@ from app.services.llm_adapter import generate_expense_insights_json
 from app.core.security import get_current_user
 from app.schemas.insights import (
     InsightsResponse, PeriodInfo, Summary, FinancialHealth,
-    CategoryStat, Recommendation, SavingsPotential
+    CategoryStat, Recommendation, SavingsPotential, SavingsAdvice
 )
 import logging
 
@@ -216,6 +216,31 @@ async def get_ai_insights(
             type=data["type"]
         ))
 
+    # ============================================
+    # ✅ ПРОВЕРКА НА МАЛО ДАННЫХ (Баг №6)
+    # Ставим СЮДА, после того как все метрики посчитаны
+    # ============================================
+    if len(transactions) < 3 or total < 1000:
+        return InsightsResponse(
+            period=PeriodInfo(from_date=start_dt.strftime("%Y-%m-%d"), to_date=end_dt.strftime("%Y-%m-%d")),
+            summary=Summary(
+                total=total, transactions_count=len(transactions), 
+                average_check=total / len(transactions) if transactions else 0,
+                mandatory_total=mandatory_total, mandatory_ratio=mandatory_ratio,
+                optional_total=optional_total, optional_ratio=optional_ratio
+            ),
+            financial_health=FinancialHealth(
+                score="unknown",
+                label="Недостаточно данных",
+                explanation="Для точного анализа необходимо минимум 3 транзакции и сумма трат от 1000 RUB. Продолжайте добавлять траты!"
+            ),
+            top_categories=top_categories,
+            patterns=["Пока слишком мало данных для выявления паттернов."],
+            recommendations=[],
+            savings_potential=SavingsPotential(total=0, percentage=0, text="Недостаточно данных для расчета экономии."),
+            savings_advice=SavingsAdvice(monthly_goal=0, percentage_of_expenses=0, text="Рекомендации по накоплениям появятся, когда наберется больше статистики.")
+        )
+
     # 7.5. Формируем точные цифры по категориям для промпта (чтобы LLM не выдумывала)
     category_stats_text = ""
     for cat_name, data in sorted(category_totals.items(), key=lambda x: x[1]["total"], reverse=True):
@@ -252,11 +277,26 @@ async def get_ai_insights(
             category_stats_text=category_stats_text
         )
 
-                # 10.5. 🛡 ЗАЩИТНЫЙ МЕХАНИЗМ: Исправляем галлюцинации LLM в рекомендациях
+        # 10.5. 🛡 ЗАЩИТНЫЙ МЕХАНИЗМ: Полная валидация ответов LLM
+        
+        # --- ФИКС БАГА №2 и №9: ФАКТЫ ДЛЯ PATTERNS ---
+        backend_patterns = []
+        if mandatory_ratio >= 85:
+            backend_patterns.append("Ваши обязательные траты составляют подавляющую долю бюджета.")
+        elif mandatory_ratio >= 75:
+            backend_patterns.append("Большая часть расходов уходит на обязательные платежи.")
+        elif optional_ratio > 60:
+            backend_patterns.append("Ваши необязательные траты значительно превышают обязательные.")
+        elif optional_ratio < 20:
+            backend_patterns.append("Ваши необязательные траты минимальны — вы очень экономны.")
+        
+        llm_patterns = llm_response.get("patterns", [])
+        final_patterns = backend_patterns + llm_patterns[:2]
+
+        # --- ФИКС БАГА №1 и №5: МАТЕМАТИКА РЕКОМЕНДАЦИЙ ---
         raw_recommendations = llm_response.get("recommendations", [])
         fixed_recommendations = []
         
-        # Собираем имена топ-5 категорий
         top_5_categories = set()
         for cat_name, data in sorted(category_totals.items(), key=lambda x: x[1]["total"], reverse=True)[:5]:
             top_5_categories.add(cat_name)
@@ -265,68 +305,71 @@ async def get_ai_insights(
             cat_name = rec.get("category")
             actual_total = category_totals.get(cat_name, {}).get("total", 0)
             
-            # Фильтр 1: Категория должна быть в топ-5 ИЛИ быть значимой (>5% от общего бюджета)
-            # Это спасает "Прочее", если там скопились дорогие подписки
             is_in_top5 = cat_name in top_5_categories
             is_significant = (actual_total / total > 0.05) if total > 0 else False
             
             if not is_in_top5 and not is_significant:
                 continue
             
-            # Фильтр 2: Честная математика (только если категория реально есть в данных)
             if actual_total > 0:
                 suggested = rec.get("suggested", actual_total * 0.7)
+                suggested = min(suggested, actual_total * 0.9)
                 savings = max(0.0, actual_total - suggested)
                 
                 rec["current"] = actual_total
                 rec["savings"] = savings
-                
-                if suggested < actual_total:
-                    fixed_recommendations.append(rec)
+                fixed_recommendations.append(rec)
         
-        llm_response["recommendations"] = fixed_recommendations
-                # 11. Собираем финальный ответ
+        real_savings_total = sum(rec.get("savings", 0) for rec in fixed_recommendations)
+
+        # --- ФИКС БАГА №1: НЕВОЗМОЖНЫЕ НАКОПЛЕНИЯ ---
+        max_possible_savings = max(0.0, total - mandatory_total)
         
-        # 🛡 ЗАЩИТНЫЙ МЕХАНИЗМ: Если LLM "забыла" вернуть savings_advice, генерируем его на бэкенде
         savings_advice_data = llm_response.get("savings_advice")
         if not savings_advice_data:
-            monthly_goal = round(total * 0.1, 2)  # 10% от общих трат
-            savings_advice_data = {
-                "monthly_goal": monthly_goal,
-                "percentage_of_expenses": 10.0,
-                "text": f"Попробуйте откладывать около {monthly_goal:.0f} RUB ежемесячно (10% от ваших трат). Это поможет сформировать надежную финансовую подушку безопасности за 6-12 месяцев."
-            }
+            monthly_goal = round(total * 0.1, 2)
+        else:
+            monthly_goal = savings_advice_data.get("monthly_goal", total * 0.1)
+            
+        monthly_goal = min(monthly_goal, max_possible_savings)
+        
+        if total < 1000:
+            monthly_goal = 0.0
 
+        advice_text = f"Попробуйте откладывать около {monthly_goal:.0f} RUB ежемесячно — это поможет создать финансовую подушку безопасности."
+        if monthly_goal == 0:
+            advice_text = "При текущем бюджете фокус лучше сделать на учете расходов, а не на накоплениях."
+
+        # --- ФИКС БАГА №3 и №8: ШАБЛОНЫ И "ЕЖЕГОДНО" ---
+        if real_savings_total == 0:
+            sp_text = "В текущем периоде нет возможностей для оптимизации без ущерба для базовых нужд."
+        else:
+            sp_text = f"Оптимизация опциональных категорий может привести к ежемесячной экономии в размере около {real_savings_total:.0f} RUB."
+
+        # 11. Собираем финальный ответ
         return InsightsResponse(
-            period=PeriodInfo(
-                from_date=start_dt.strftime("%Y-%m-%d"),
-                to_date=end_dt.strftime("%Y-%m-%d")
-            ),
+            period=PeriodInfo(from_date=start_dt.strftime("%Y-%m-%d"), to_date=end_dt.strftime("%Y-%m-%d")),
             summary=Summary(
-                total=total,
-                transactions_count=len(transactions),
-                average_check=total / len(transactions) if transactions else 0,
-                mandatory_total=mandatory_total,
-                mandatory_ratio=mandatory_ratio,
-                optional_total=optional_total,
-                optional_ratio=optional_ratio
+                total=total, transactions_count=len(transactions), average_check=total / len(transactions) if transactions else 0,
+                mandatory_total=mandatory_total, mandatory_ratio=mandatory_ratio,
+                optional_total=optional_total, optional_ratio=optional_ratio
             ),
             financial_health=FinancialHealth(
-                score=health["score"],
-                label=health["label"],
-                explanation=health["explanation"]
+                score=health["score"], label=health["label"], explanation=health["explanation"]
             ),
             top_categories=top_categories,
-            patterns=llm_response.get("patterns", []),
-            recommendations=[Recommendation(**rec) for rec in llm_response.get("recommendations", [])],
+            patterns=final_patterns,
+            recommendations=[Recommendation(**rec) for rec in fixed_recommendations],
             savings_potential=SavingsPotential(
-                total=savings_base,
-                percentage=(savings_base / total * 100) if total > 0 else 0,
-                # Жёстко подставляем точную цифру — LLM не может её изменить
-                text=f"Оптимизация опциональных категорий может привести к ежемесячной экономии в размере около {savings_base:.0f} RUB, что является значительным резервом для ваших финансов."
+                total=real_savings_total,
+                percentage=(real_savings_total / total * 100) if total > 0 else 0,
+                text=sp_text
             ),
-            # 👇 ДОБАВЛЯЕМ ЭТУ СТРОКУ, чтобы поле больше никогда не было null
-            savings_advice=savings_advice_data
+            savings_advice=SavingsAdvice(
+                monthly_goal=monthly_goal,
+                percentage_of_expenses=(monthly_goal / total * 100) if total > 0 else 0,
+                text=advice_text
+            )
         )
         
     except ValueError as e:

@@ -104,7 +104,7 @@ async def parse_expense_text(text: str, user_categories: List[str]) -> Transacti
                 {"role": "system", "content": final_prompt},
                 {"role": "user", "content": f"Ввод: \"{text}\"\nДоступные категории: {categories_list}\nВывод:"}
             ],
-            "temperature": 0.1,
+            "temperature": 0.0,
             "max_tokens": 300
         }
 
@@ -228,7 +228,7 @@ async def generate_expense_insights(transactions: list, start_date: str, end_dat
                 {"role": "system", "content": "Ты полезный финансовый аналитик. Отвечай строго в формате JSON, без markdown-обёрток."},
                 {"role": "user", "content": final_prompt}
             ],
-            "temperature": 0.3,
+            "temperature": 0.0,
             "max_tokens": 800
         }
         async with httpx.AsyncClient(verify=False, timeout=30.0) as client:
@@ -336,7 +336,7 @@ async def generate_expense_insights_json(
             {"role": "system", "content": "Ты заботливый финансовый консультант. Отвечай СТРОГО валидным JSON. Никаких вступлений, никаких пояснений вне фигурных скобок {}."},
             {"role": "user", "content": final_prompt}
         ],
-        "temperature": 0.3,
+        "temperature": 0.0,
         "max_tokens": 1200  # Увеличили для рекомендаций по накоплениям
     }
     
