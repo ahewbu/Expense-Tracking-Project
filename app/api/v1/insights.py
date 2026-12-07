@@ -277,23 +277,42 @@ async def get_ai_insights(
             category_stats_text=category_stats_text
         )
 
-        # 10.5. 🛡 ЗАЩИТНЫЙ МЕХАНИЗМ: Полная валидация ответов LLM
+                # 10.5. 🛡 ЗАЩИТНЫЙ МЕХАНИЗМ: Полная валидация ответов LLM
         
-        # --- ФИКС БАГА №2 и №9: ФАКТЫ ДЛЯ PATTERNS ---
+        # --- ПОЛНАЯ БЭКЕНД-ГЕНЕРАЦИЯ PATTERNS (без LLM) ---
         backend_patterns = []
-        if mandatory_ratio >= 85:
-            backend_patterns.append("Ваши обязательные траты составляют подавляющую долю бюджета.")
-        elif mandatory_ratio >= 75:
-            backend_patterns.append("Большая часть расходов уходит на обязательные платежи.")
-        elif optional_ratio > 60:
-            backend_patterns.append("Ваши необязательные траты значительно превышают обязательные.")
-        elif optional_ratio < 20:
-            backend_patterns.append("Ваши необязательные траты минимальны — вы очень экономны.")
         
-        llm_patterns = llm_response.get("patterns", [])
-        final_patterns = backend_patterns + llm_patterns[:2]
+        # Паттерн 1: основной вывод на основе score
+        if health["score"] == "critical":
+            if mandatory_ratio >= 85:
+                backend_patterns.append("Ваши обязательные траты составляют подавляющую долю бюджета. Любая непредвиденная трата может создать серьёзные финансовые трудности.")
+            else:
+                backend_patterns.append("Критическая ситуация с расходами. Необходимо срочно пересмотреть структуру бюджета.")
+        elif health["score"] == "warning":
+            if mandatory_ratio >= 75:
+                backend_patterns.append("Большая часть расходов уходит на обязательные платежи. На накопления и развлечения остаётся очень мало.")
+            elif optional_ratio > 60:
+                backend_patterns.append("Ваши необязательные траты значительно превышают обязательные. Стоит пересмотреть структуру расходов.")
+            else:
+                backend_patterns.append("Ваши расходы требуют внимания. Есть пространство для оптимизации.")
+        elif health["score"] == "normal":
+            backend_patterns.append("Ваши расходы распределены нормально, но есть возможности для улучшения.")
+        elif health["score"] == "good":
+            backend_patterns.append("Хороший баланс между обязательными и необязательными тратами.")
+        elif health["score"] == "excellent":
+            if optional_ratio < 20:
+                backend_patterns.append("Ваши необязательные траты минимальны — вы очень экономны.")
+            else:
+                backend_patterns.append("Отличная структура расходов. Вы хорошо контролируете бюджет.")
+        
+        # Паттерн 2: про топ-категорию (если занимает >30% бюджета)
+        if top_categories and top_categories[0]["percentage"] > 30:
+            top_cat = top_categories[0]
+            backend_patterns.append(f"Наибольшая статья расходов — {top_cat['name']} ({top_cat['percentage']:.0f}% бюджета).")
+        
+        final_patterns = backend_patterns
 
-        # --- ФИКС БАГА №1 и №5: МАТЕМАТИКА РЕКОМЕНДАЦИЙ ---
+        # --- МАТЕМАТИКА РЕКОМЕНДАЦИЙ + АГРЕГАЦИЯ ---
         raw_recommendations = llm_response.get("recommendations", [])
         fixed_recommendations = []
         
@@ -301,6 +320,7 @@ async def get_ai_insights(
         for cat_name, data in sorted(category_totals.items(), key=lambda x: x[1]["total"], reverse=True)[:5]:
             top_5_categories.add(cat_name)
         
+        # Шаг 1: Фильтрация и пересчёт (твой существующий цикл)
         for rec in raw_recommendations:
             cat_name = rec.get("category")
             actual_total = category_totals.get(cat_name, {}).get("total", 0)
@@ -320,9 +340,23 @@ async def get_ai_insights(
                 rec["savings"] = savings
                 fixed_recommendations.append(rec)
         
+        # Шаг 2: Агрегация — если LLM вернула несколько рекомендаций для одной категории,
+        # оставляем только одну (с максимальной экономией)
+        aggregated = {}
+        for rec in fixed_recommendations:
+            cat_name = rec.get("category")
+            if cat_name not in aggregated:
+                aggregated[cat_name] = rec
+            else:
+                # Оставляем ту, где savings больше
+                if rec.get("savings", 0) > aggregated[cat_name].get("savings", 0):
+                    aggregated[cat_name] = rec
+        
+        fixed_recommendations = list(aggregated.values())
+        
         real_savings_total = sum(rec.get("savings", 0) for rec in fixed_recommendations)
 
-        # --- ФИКС БАГА №1: НЕВОЗМОЖНЫЕ НАКОПЛЕНИЯ ---
+        # --- НЕВОЗМОЖНЫЕ НАКОПЛЕНИЯ ---
         max_possible_savings = max(0.0, total - mandatory_total)
         
         savings_advice_data = llm_response.get("savings_advice")
@@ -340,7 +374,7 @@ async def get_ai_insights(
         if monthly_goal == 0:
             advice_text = "При текущем бюджете фокус лучше сделать на учете расходов, а не на накоплениях."
 
-        # --- ФИКС БАГА №3 и №8: ШАБЛОНЫ И "ЕЖЕГОДНО" ---
+        # --- ТЕКСТ savings_potential ---
         if real_savings_total == 0:
             sp_text = "В текущем периоде нет возможностей для оптимизации без ущерба для базовых нужд."
         else:
