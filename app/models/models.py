@@ -7,11 +7,13 @@ from sqlalchemy import (
     String,
     Numeric,
     DateTime,
+    Date,  # ← ДОБАВЛЕНО для date_from, date_to
     Text,
     func,
-    Column
+    Column,
+    UniqueConstraint  # ← ДОБАВЛЕНО для уникального ключа
 )
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import UUID, JSONB  # ← ДОБАВЛЕНО JSONB
 from sqlalchemy.orm import relationship
 
 from app.db import Base
@@ -74,3 +76,18 @@ class Transaction(Base):
     # Связи
     user = relationship("User", back_populates="transactions")
     category = relationship("Category", back_populates="transactions")
+
+class InsightsCache(Base):
+    __tablename__ = "insights_cache"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    date_from = Column(Date, nullable=False)
+    date_to = Column(Date, nullable=False)
+    insights_data = Column(JSONB, nullable=False)  # Храним весь JSON инсайта
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    # Уникальный ключ: один кэш на пользователя на период
+    __table_args__ = (
+        UniqueConstraint('user_id', 'date_from', 'date_to', name='uq_insights_cache_user_period'),
+    )

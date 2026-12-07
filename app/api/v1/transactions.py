@@ -7,7 +7,7 @@ from datetime import datetime
 import logging
 
 from app.db import get_db
-from app.models.models import User, Category, Transaction
+from app.models.models import User, Category, Transaction, InsightsCache
 from app.schemas.transaction import (
     TransactionParseRequest,
     TransactionParseResponse,
@@ -107,6 +107,12 @@ async def voice_transaction(
         db.add(new_transaction)
         db.commit()
         db.refresh(new_transaction)
+
+        # Инвалидация кэша инсайтов
+        db.query(InsightsCache).filter(InsightsCache.user_id == current_user.id).delete()
+        db.commit()
+        logger.info("🗑️ Insights cache invalidated for user")
+
         return {
             "id": new_transaction.id, "user_id": new_transaction.user_id,
             "amount": new_transaction.amount, "currency": new_transaction.currency,
@@ -170,6 +176,11 @@ async def parse_and_save_transaction(
         db.add(new_transaction)
         db.commit()
         db.refresh(new_transaction)
+
+        db.query(InsightsCache).filter(InsightsCache.user_id == current_user.id).delete()
+        db.commit()
+        logger.info("🗑️ Insights cache invalidated for user")
+
         return {
             "transaction": {
                 "id": new_transaction.id, "user_id": new_transaction.user_id,
@@ -207,6 +218,12 @@ async def create_transaction(
     db.add(new_transaction)
     db.commit()
     db.refresh(new_transaction)
+
+    # Инвалидация кэша инсайтов
+    db.query(InsightsCache).filter(InsightsCache.user_id == current_user.id).delete()
+    db.commit()
+    logger.info("🗑️ Insights cache invalidated for user")
+
     return {
         "id": new_transaction.id, "user_id": new_transaction.user_id,
         "amount": new_transaction.amount, "currency": new_transaction.currency,
@@ -265,6 +282,12 @@ async def update_transaction(
         setattr(transaction, field, value)
     db.commit()
     db.refresh(transaction)
+
+    # Инвалидация кэша инсайтов
+    db.query(InsightsCache).filter(InsightsCache.user_id == current_user.id).delete()
+    db.commit()
+    logger.info("🗑️ Insights cache invalidated for user")
+
     category = db.query(Category).filter(Category.id == transaction.category_id).first()
     return {
         "id": transaction.id, "user_id": transaction.user_id,
@@ -289,6 +312,12 @@ async def delete_transaction(
         raise HTTPException(status_code=404, detail="Транзакция не найдена")
     db.delete(transaction)
     db.commit()
+
+    # Инвалидация кэша инсайтов
+    db.query(InsightsCache).filter(InsightsCache.user_id == current_user.id).delete()
+    db.commit()
+    logger.info("🗑️ Insights cache invalidated for user")
+
     return None
 
 

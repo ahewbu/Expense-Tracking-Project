@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 from typing import Optional, List, Dict
 
 from app.db import get_db
-from app.models.models import Transaction, User
+from app.models.models import Transaction, User, InsightsCache
 from app.services.llm_adapter import generate_expense_insights_json
 from app.core.security import get_current_user
 from app.schemas.insights import (
@@ -153,6 +153,18 @@ async def get_ai_insights(
     if start_dt > end_dt:
         raise HTTPException(status_code=400, detail="date_from не может быть позже date_to")
 
+    # 1.5. ПРОВЕРКА КЭША (TTL 24 часа)
+    cache = db.query(InsightsCache).filter(
+        InsightsCache.user_id == current_user.id,
+        InsightsCache.date_from == start_dt,
+        InsightsCache.date_to == end_dt,
+        InsightsCache.created_at > datetime.utcnow() - timedelta(hours=24)
+    ).first()
+
+    if cache:
+        logger.info(f"⚡ Insights from cache (created at {cache.created_at})")
+        return cache.insights_data  # Возвращаем сразу, LLM не вызывается!
+
     # 2. Получаем транзакции
     start_datetime = datetime.combine(start_dt, datetime.min.time())
     end_datetime = datetime.combine(end_dt, datetime.max.time())
@@ -277,7 +289,7 @@ async def get_ai_insights(
             category_stats_text=category_stats_text
         )
 
-                # 10.5. 🛡 ЗАЩИТНЫЙ МЕХАНИЗМ: Полная валидация ответов LLM
+        # 10.5. 🛡 ЗАЩИТНЫЙ МЕХАНИЗМ: Полная валидация ответов LLM
         
         # --- ПОЛНАЯ БЭКЕНД-ГЕНЕРАЦИЯ PATTERNS (без LLM) ---
         backend_patterns = []
@@ -306,9 +318,9 @@ async def get_ai_insights(
                 backend_patterns.append("Отличная структура расходов. Вы хорошо контролируете бюджет.")
         
         # Паттерн 2: про топ-категорию (если занимает >30% бюджета)
-        if top_categories and top_categories[0]["percentage"] > 30:
+        if top_categories and top_categories[0].percentage > 30:
             top_cat = top_categories[0]
-            backend_patterns.append(f"Наибольшая статья расходов — {top_cat['name']} ({top_cat['percentage']:.0f}% бюджета).")
+            backend_patterns.append(f"Наибольшая статья расходов — {top_cat.name} ({top_cat.percentage:.0f}% бюджета).")
         
         final_patterns = backend_patterns
 
@@ -381,7 +393,7 @@ async def get_ai_insights(
             sp_text = f"Оптимизация опциональных категорий может привести к ежемесячной экономии в размере около {real_savings_total:.0f} RUB."
 
         # 11. Собираем финальный ответ
-        return InsightsResponse(
+        final_response = InsightsResponse(
             period=PeriodInfo(from_date=start_dt.strftime("%Y-%m-%d"), to_date=end_dt.strftime("%Y-%m-%d")),
             summary=Summary(
                 total=total, transactions_count=len(transactions), average_check=total / len(transactions) if transactions else 0,
@@ -405,6 +417,25 @@ async def get_ai_insights(
                 text=advice_text
             )
         )
+
+        # 12. СОХРАНЯЕМ В КЭШ
+        try:
+            cache_data = final_response.model_dump() if hasattr(final_response, "model_dump") else final_response.dict()
+            
+            new_cache = InsightsCache(
+                user_id=current_user.id,
+                date_from=start_dt,
+                date_to=end_dt,
+                insights_data=cache_data
+            )
+            db.add(new_cache)
+            db.commit()
+            logger.info("💾 Insights saved to cache")
+        except Exception as e:
+            logger.warning(f"Failed to save insights to cache: {e}")
+            db.rollback()
+
+        return final_response
         
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))

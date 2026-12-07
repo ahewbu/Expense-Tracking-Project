@@ -1,12 +1,15 @@
 import os
 from logging.config import fileConfig
 
+from dotenv import load_dotenv
+load_dotenv()
+
 from sqlalchemy import engine_from_config, pool
 from alembic import context
 
 # Импортируем Base и все модели, чтобы Alembic их увидел
 from app.db import Base
-from app.models.models import User, Category, Transaction  # noqa
+from app.models.models import User, Category, Transaction, InsightsCache  # noqa
 
 # Alembic config
 config = context.config
