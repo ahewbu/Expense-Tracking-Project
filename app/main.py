@@ -1,5 +1,5 @@
 import os
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from slowapi.errors import RateLimitExceeded
 
@@ -29,8 +29,6 @@ if ENV == "production":
         "http://localhost:8082",       # Expo Web (альтернативный порт)
         "http://127.0.0.1:8081",
         "http://127.0.0.1:8082",
-        # Если тестируешь с телефона через Expo Go на прод-бэкенд, раскомментируй строку ниже и вставь свой локальный IP:
-        "exp://192.168.101.72:8081", 
     ]
 else:
     # Локальный Docker: разрешаем всё
