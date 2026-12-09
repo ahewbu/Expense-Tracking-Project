@@ -1,13 +1,15 @@
 import os
-from fastapi import FastAPI, Request
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from slowapi.errors import RateLimitExceeded
+
 from app.api.v1.transactions import router as transactions_router
 from app.api.v1.auth import router as auth_router
 from app.api.v1.stats import router as stats_router
 from app.api.v1.insights import router as insights_router
 from app.core.rate_limiter import limiter, rate_limit_exceeded_handler
 
+# === CORS: условная настройка в зависимости от окружения ===
 ENV = os.getenv("ENV", "development")
 
 app = FastAPI(
@@ -18,16 +20,20 @@ app = FastAPI(
     openapi_url="/openapi.json" if ENV != "production" else None,
 )
 
-# === CORS ===
+
 if ENV == "production":
+    # Продакшен: разрешаем прод-домен + адреса локальной разработки для тестов фронта
     ALLOWED_ORIGINS = [
         "https://expense-tracking-project-production.up.railway.app",
-        "http://localhost:8081",
-        "http://localhost:8082",
+        "http://localhost:8081",       # Expo Web
+        "http://localhost:8082",       # Expo Web (альтернативный порт)
         "http://127.0.0.1:8081",
         "http://127.0.0.1:8082",
+        # Если тестируешь с телефона через Expo Go на прод-бэкенд, раскомментируй строку ниже и вставь свой локальный IP:
+        "exp://192.168.101.72:8081", 
     ]
 else:
+    # Локальный Docker: разрешаем всё
     ALLOWED_ORIGINS = ["*"]
 
 app.add_middleware(
@@ -60,7 +66,7 @@ app.include_router(transactions_router, prefix="/api/v1")
 app.include_router(stats_router, prefix="/api/v1")
 app.include_router(insights_router, prefix="/api/v1")
 
-# === Health (исправлены пробелы) ===
+
 @app.get("/health")
 def health():
     """Проверка, что API жив."""
