@@ -16,6 +16,7 @@ from app.schemas.transaction import (
     TransactionResponse,
     CategoryResponse,
     CategoryCreate,
+    PaginatedTransactionsResponse,
 )
 from app.services.llm_adapter import parse_expense_text
 from app.services.asr import transcribe_audio
@@ -236,33 +237,65 @@ async def create_transaction(
     }
 
 
-@router.get("/", response_model=List[TransactionResponse], summary="Список транзакций")
+@router.get("/", response_model=PaginatedTransactionsResponse, summary="Список транзакций")
 async def get_transactions(
-    skip: int = Query(0, ge=0), limit: int = Query(100, ge=1, le=1000),
+    skip: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=1000),
     status_filter: Optional[str] = Query(None, alias="status"),
-    db: Session = Depends(get_db), current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
+    # Базовый запрос для подсчёта total
+    base_query = db.query(Transaction).filter(Transaction.user_id == current_user.id)
+    if status_filter:
+        base_query = base_query.filter(Transaction.status == status_filter)
+    
+    # Считаем общее количество
+    total = base_query.count()
+    
+    # Запрос с JOIN для получения данных
     query = (
-        db.query(Transaction, Category.name.label("category_name"), Category.color.label("category_color"), Category.icon.label("category_icon"))
+        db.query(
+            Transaction,
+            Category.name.label("category_name"),
+            Category.color.label("category_color"),
+            Category.icon.label("category_icon")
+        )
         .join(Category, Transaction.category_id == Category.id)
         .filter(Transaction.user_id == current_user.id)
     )
+    
     if status_filter:
         query = query.filter(Transaction.status == status_filter)
+    
     query = query.order_by(desc(Transaction.transaction_date))
     results = query.offset(skip).limit(limit).all()
-    transactions = []
+    
+    # Формируем items
+    items = []
     for transaction, category_name, category_color, category_icon in results:
-        transactions.append({
-            "id": transaction.id, "user_id": transaction.user_id,
-            "amount": transaction.amount, "currency": transaction.currency,
-            "category_id": transaction.category_id, "category_name": category_name,
-            "category_color": category_color, "category_icon": category_icon,
-            "description": transaction.description, "source": transaction.source,
-            "transaction_date": transaction.transaction_date, "status": transaction.status,
+        items.append({
+            "id": transaction.id,
+            "user_id": transaction.user_id,
+            "amount": transaction.amount,
+            "currency": transaction.currency,
+            "category_id": transaction.category_id,
+            "category_name": category_name,
+            "category_color": category_color,
+            "category_icon": category_icon,
+            "description": transaction.description,
+            "source": transaction.source,
+            "transaction_date": transaction.transaction_date,
+            "status": transaction.status,
             "created_at": transaction.created_at,
         })
-    return transactions
+    
+    return {
+        "items": items,
+        "total": total,
+        "skip": skip,
+        "limit": limit,
+    }
 
 
 @router.patch("/{transaction_id}", response_model=TransactionResponse, summary="Обновить транзакцию")

@@ -156,4 +156,12 @@ class PeriodInfo(BaseModel):
 class StatsSummaryResponse(BaseModel):
     period: PeriodInfo
     total: float
+    previous_total: Optional[float] = None
+    delta_percent: Optional[float] = None
     by_category: List[CategoryStat]
+
+class PaginatedTransactionsResponse(BaseModel):
+    items: List[TransactionResponse]
+    total: int
+    skip: int
+    limit: int
