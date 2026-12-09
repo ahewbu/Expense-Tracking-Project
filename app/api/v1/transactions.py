@@ -27,6 +27,7 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/transactions", tags=["Transactions"])
 MAX_AUDIO_SIZE = 10 * 1024 * 1024
+MAX_CATEGORIES_PER_USER = 50 
 
 
 def get_or_create_category_by_name(db: Session, category_name: str, user_id: UUID) -> Category:
