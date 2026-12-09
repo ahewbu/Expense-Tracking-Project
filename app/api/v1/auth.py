@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.models.models import User
-from app.schemas.auth import UserRegister, TokenResponse, UserResponse
+from app.schemas.auth import UserRegister, UserLogin, TokenResponse, UserResponse, UserUpdate
 from app.core.security import (
     get_password_hash,
     verify_password,
@@ -93,4 +93,41 @@ async def login(
     description="Возвращает информацию о текущем пользователе (требует токен)."
 )
 async def get_me(current_user: User = Depends(get_current_user)):
+    return current_user
+
+@router.patch(
+    "/me",
+    response_model=UserResponse,
+    summary="Обновить профиль",
+    description="Смена имени и/или пароля. Для смены пароля нужно указать old_password."
+)
+async def update_me(
+    payload: UserUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Обновление профиля пользователя."""
+    # 1. Обновляем имя, если передано
+    if payload.full_name is not None:
+        current_user.full_name = payload.full_name
+
+    # 2. Смена пароля: только если передан И old_password, И new_password
+    if payload.new_password is not None:
+        if payload.old_password is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Для смены пароля необходимо указать old_password"
+            )
+        if not verify_password(payload.old_password, current_user.hashed_password):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Неверный текущий пароль"
+            )
+        current_user.hashed_password = get_password_hash(payload.new_password)
+
+    # 3. Сохраняем, только если что-то менялось
+    if payload.full_name is not None or payload.new_password is not None:
+        db.commit()
+        db.refresh(current_user)
+
     return current_user
