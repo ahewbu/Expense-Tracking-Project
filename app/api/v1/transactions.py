@@ -335,6 +335,14 @@ async def create_category(
     payload: CategoryCreate, db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+
+    count = db.query(Category).filter(Category.user_id == current_user.id).count()
+    if count >= MAX_CATEGORIES_PER_USER:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Достигнут лимит категорий ({MAX_CATEGORIES_PER_USER}). Удалите неиспользуемые."
+        )
+
     existing = db.query(Category).filter(Category.user_id == current_user.id, Category.name == payload.name).first()
     if existing:
         raise HTTPException(status_code=400, detail="Категория уже существует")
