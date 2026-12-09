@@ -13,14 +13,12 @@ import SuggestCategoryModal from './SuggestCategoryModal';
 import { colors, radii, text as t } from '../theme/theme';
 
 export default function AddExpenseModal({ visible, onClose, onExpenseAdded }) {
-  const [amount, setAmount] = useState('');
-  const [description, setDescription] = useState('');
+  const [text, setText] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-
   const [suggest, setSuggest] = useState({ visible: false, suggestedName: '', transactionId: null });
   const [suggestCategories, setSuggestCategories] = useState([]);
 
-  const resetForm = () => { setAmount(''); setDescription(''); };
+  const resetForm = () => setText('');
 
   const finish = () => {
     resetForm();
@@ -30,7 +28,6 @@ export default function AddExpenseModal({ visible, onClose, onExpenseAdded }) {
 
   const openSuggest = async (transactionId, suggestedName) => {
     setSuggest({ visible: true, suggestedName, transactionId });
-    // Грузим категории с сортировкой: по алфавиту, «Прочее» — в конце
     try {
       const cats = await getCategories();
       const sorted = (cats || []).sort((a, b) => {
@@ -45,20 +42,15 @@ export default function AddExpenseModal({ visible, onClose, onExpenseAdded }) {
   };
 
   const handleSubmit = async () => {
-    if (isLoading) return;
-    if (!amount || !description) {
-      showToast('warning', 'Заполните все поля');
-      return;
-    }
-    if (/[<>'";]/.test(description)) {
-      showToast('error', 'Описание содержит недопустимые символы');
+    const trimmed = text.trim();
+    if (!trimmed) {
+      showToast('warning', 'Введите описание траты');
       return;
     }
 
     setIsLoading(true);
     try {
-      const text = `${description} ${amount} рублей`;
-      const raw = await createTransaction(text);
+      const raw = await createTransaction(trimmed);
       const { transaction, categoryMatch, suggestedNewCategory } = normalizeTransactionResult(raw);
 
       if (transaction?.description?.startsWith('[Сбой')) {
@@ -69,9 +61,11 @@ export default function AddExpenseModal({ visible, onClose, onExpenseAdded }) {
         return;
       }
 
-      if (categoryMatch === 'suggested' && suggestedNewCategory) {
-        await openSuggest(transaction.id, suggestedNewCategory);
-        return; // основную модалку НЕ закрываем
+      // Открываем модалку если ИИ предложил новую категорию ИЛИ загнал в «Прочее»
+      const isFallbackToOther = transaction?.category_name === 'Прочее';
+      if ((categoryMatch === 'suggested' && suggestedNewCategory) || isFallbackToOther) {
+        await openSuggest(transaction.id, suggestedNewCategory || '');
+        return;
       }
 
       finish();
@@ -85,7 +79,6 @@ export default function AddExpenseModal({ visible, onClose, onExpenseAdded }) {
     }
   };
 
-  // Бросаем Error — модалка покажет его инлайн (тост под модалкой не видно!)
   const handleCreateCategory = async (name, icon, color) => {
     setIsLoading(true);
     try {
@@ -136,36 +129,27 @@ export default function AddExpenseModal({ visible, onClose, onExpenseAdded }) {
                   </TouchableOpacity>
                 </View>
 
-                <View style={styles.field}>
-                  <Text style={styles.label}>Сумма</Text>
-                  <TextInput
-                    style={styles.input}
-                    placeholder="0"
-                    value={amount}
-                    onChangeText={setAmount}
-                    keyboardType="numeric"
-                  />
-                </View>
+                <Text style={styles.subtitle}>Например: "кофе 300 рублей позавчера"</Text>
 
-                <View style={styles.field}>
-                  <Text style={styles.label}>Описание</Text>
-                  <TextInput
-                    style={styles.input}
-                    placeholder="Например: кофе в Старбаксе"
-                    value={description}
-                    onChangeText={setDescription}
-                  />
-                </View>
+                <TextInput
+                  style={styles.input}
+                  value={text}
+                  onChangeText={setText}
+                  placeholder="Введите описание траты"
+                  autoFocus
+                  multiline
+                  maxLength={500}
+                />
 
                 <TouchableOpacity
                   style={[styles.button, isLoading && styles.buttonDisabled]}
                   onPress={handleSubmit}
-                  disabled={isLoading}
+                  disabled={isLoading || !text.trim()}
                 >
                   {isLoading ? (
                     <ActivityIndicator color="#FFFFFF" />
                   ) : (
-                    <Text style={styles.buttonText}>Добавить</Text>
+                    <Text style={styles.buttonText}>Распознать</Text>
                   )}
                 </TouchableOpacity>
               </View>
@@ -198,9 +182,8 @@ const styles = StyleSheet.create({
   },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 },
   title: { ...t.h2 },
+  subtitle: { ...t.body, color: colors.textMuted, marginBottom: 20 },
   closeButton: { padding: 4 },
-  field: { marginBottom: 16 },
-  label: { ...t.label, marginBottom: 8 },
   input: {
     backgroundColor: colors.bg,
     borderRadius: radii.button,
@@ -208,6 +191,8 @@ const styles = StyleSheet.create({
     fontSize: 16,
     borderWidth: 1,
     borderColor: colors.border,
+    minHeight: 80,
+    textAlignVertical: 'top',
   },
   button: {
     backgroundColor: colors.lavender,

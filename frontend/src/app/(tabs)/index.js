@@ -21,14 +21,13 @@ const TAB_BAR_HEIGHT = 76;
 
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
-  
+
   const [transactions, setTransactions] = useState([]);
   const [modalVisible, setModalVisible] = useState(false);
   const [addModalVisible, setAddModalVisible] = useState(false);
   const [selectedTransaction, setSelectedTransaction] = useState(null);
   const [pendingConfirmId, setPendingConfirmId] = useState(null);
-  
-  // Стейты для инсайтов
+
   const [patterns, setPatterns] = useState([]);
   const [fullInsightsData, setFullInsightsData] = useState(null);
   const [insightsModalVisible, setInsightsModalVisible] = useState(false);
@@ -44,7 +43,7 @@ export default function HomeScreen() {
       setTransactions(sorted.slice(0, 3));
     } catch (e) {
       console.warn('Не удалось загрузить последние траты:', e.message);
-      setTransactions([]); // Показываем пустой список, а не крашим экран
+      setTransactions([]);
     }
   }, []);
 
@@ -54,25 +53,20 @@ export default function HomeScreen() {
       const start = new Date(now.getFullYear(), now.getMonth(), 1);
       const fmt = (d) =>
         `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-      
+
       const data = await getInsights(fmt(start), fmt(now));
-      
-      // Если всё прошло успешно (200 OK)
+
       setFullInsightsData(data);
-      
+
       if (data?.patterns && data.patterns.length > 0) {
         setPatterns(data.patterns);
       } else if (data?.financial_health?.explanation) {
         setPatterns([data.financial_health.explanation]);
       } else {
-        //Fallback, если бэк вернул 200, но внутри нет ни паттернов, ни explanation
         setPatterns(["Начни добавлять траты — ИИ проанализирует их"]);
       }
     } catch (e) {
-      // ГРАЦИОЗНЫЙ FALLBACK: Ловим 400, 401, 500 и сетевые ошибки
-      // Мы НЕ ломаем приложение, а просто показываем мягкое сообщение
       console.warn('Инсайты временно недоступны:', e.message);
-      
       setPatterns(['ИИ временно анализирует данные. Попробуйте обновить экран позже.']);
       setFullInsightsData(null);
     }
@@ -168,8 +162,8 @@ export default function HomeScreen() {
                   amount={item.amount}
                   status={item.status}
                   isReadyToConfirm={pendingConfirmId === item.id}
-                  icon={item.category_icon}      // ДОБАВИТЬ
-                  color={item.category_color}    // ДОБАВИТЬ
+                  icon={item.category_icon}
+                  color={item.category_color}
                 />
               </TouchableOpacity>
             ))

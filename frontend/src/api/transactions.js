@@ -21,23 +21,30 @@ api.interceptors.response.use(
   (error) => {
     const status = error.response?.status;
     const url = error.config?.url || '';
+    const method = (error.config?.method || 'get').toLowerCase();
+    const isAuth = url.includes('/auth/');
     const isLoginRequest = url.includes('/auth/login') || url.includes('/auth/register');
+    const isGetRead = method === 'get' && !isAuth; // фоновое чтение данных
 
+    // 401 — всегда критично (кроме самого логина/регистрации)
     if (status === 401 && !isLoginRequest) {
       showToast('info', 'Сессия истекла. Войдите заново.');
     }
+    // 429 — всегда показываем (и для GET, и для мутаций)
     if (status === 429) {
       const retryAfter = error.response?.headers?.['retry-after'];
       const seconds = retryAfter ? ` через ${retryAfter} сек` : '';
       showToast('warning', `Слишком много попыток${seconds}. Подождите минуту.`);
     }
-    if (status === 413) {
-      showToast('error', 'Файл слишком большой (макс. 10 МБ).');
+
+    // Для фоновых GET-чтений дальше молчим — экран сам покажет fallback
+    if (isGetRead) {
+      return Promise.reject(error);
     }
-    if (status === 502) {
-      showToast('warning', 'Сервер не успел обработать запрос. Попробуйте ещё раз.');
-    }
-    // НОВОЕ: 422 = ошибка валидации, а не «нет интернета»
+
+    // === Ниже — только для мутаций и auth-запросов ===
+    if (status === 413) showToast('error', 'Файл слишком большой (макс. 10 МБ).');
+    if (status === 502) showToast('warning', 'Сервер не успел обработать запрос. Попробуйте ещё раз.');
     if (status === 422) {
       const detail = error.response?.data?.detail;
       const msg = Array.isArray(detail)
@@ -68,7 +75,8 @@ export const createTransaction = async (text) => {
 
 export const getTransactions = async () => {
   const response = await api.get('/api/v1/transactions/');
-  return response.data;
+  // Бэк возвращает {items, total, skip, limit}
+  return response.data.items || response.data;
 };
 
 // ИСПРАВЛЕНО: без trailing slash — роут бэка /categories, редирект 307 ломался за прокси

@@ -19,7 +19,6 @@ export default function VoiceRecordButton({ onResult, disabled }) {
   const [isRecording, setIsRecording] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [duration, setDuration] = useState(0);
-
   const [suggest, setSuggest] = useState({ visible: false, suggestedName: '', transactionId: null });
   const [suggestCategories, setSuggestCategories] = useState([]);
 
@@ -44,7 +43,6 @@ export default function VoiceRecordButton({ onResult, disabled }) {
         );
 
       Animated.timing(btnScale, { toValue: 1.15, duration: 300, useNativeDriver: true }).start();
-
       const r1 = makeRing(ring1, 0);
       const r2 = makeRing(ring2, 900);
       r1.start();
@@ -93,22 +91,21 @@ export default function VoiceRecordButton({ onResult, disabled }) {
       const raw = await sendVoiceTransaction(uri);
       const { transaction, categoryMatch, suggestedNewCategory } = normalizeTransactionResult(raw);
 
-      // Сбой ИИ
       if (transaction?.description?.startsWith('[Сбой')) {
         showToast('warning', 'ИИ недоступен. Трата сохранена — проверьте её вручную.');
         onResult?.(transaction);
         return;
       }
 
-      // ИИ предложил новую категорию
-      // ИИ предложил новую категорию
-      if (categoryMatch === 'suggested' && suggestedNewCategory) {
+      // 🔧 БАГ №6: открываем модалку если ИИ предложил новую категорию
+      // ИЛИ загнал трату в «Прочее» (даже когда флаг = exact/unknown)
+      const isFallbackToOther = transaction?.category_name === 'Прочее';
+      if ((categoryMatch === 'suggested' && suggestedNewCategory) || isFallbackToOther) {
         setSuggest({
           visible: true,
-          suggestedName: suggestedNewCategory,
+          suggestedName: suggestedNewCategory || '',
           transactionId: transaction.id,
         });
-        // Загружаем категории с сортировкой: по алфавиту, «Прочее» — в конце
         try {
           const cats = await getCategories();
           const sorted = (cats || []).sort((a, b) => {
@@ -123,23 +120,19 @@ export default function VoiceRecordButton({ onResult, disabled }) {
         return;
       }
 
-      // Обычный сценарий
       onResult?.(transaction);
     } catch (e) {
       console.error('❌ Ошибка голосового ввода:', e);
-      // Если это таймаут или сетевая ошибка — интерцептор уже показал тост
       if (!e.response) {
         const isTimeout =
           e.code === 'ECONNABORTED' ||
           /timeout/i.test(e.message || '') ||
           e.message?.includes('90000');
         if (!isTimeout) {
-          // Только реальная сетевая ошибка (не таймаут) — показываем свой тост
           showToast('error', 'Не удалось распознать речь. Попробуйте ещё раз.');
         }
         return;
       }
-      // Настоящая ошибка сервера (4xx/5xx)
       showToast('error', e.response?.data?.detail || 'Не удалось распознать речь');
     } finally {
       setIsProcessing(false);
@@ -196,7 +189,6 @@ export default function VoiceRecordButton({ onResult, disabled }) {
             <Animated.View style={[styles.ring, { transform: [{ scale: ring2 }], opacity: ring2 }]} />
           </>
         )}
-
         <TouchableOpacity
           onPress={isRecording ? stopAndSend : start}
           disabled={disabled || isProcessing}
