@@ -3,13 +3,40 @@ from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
 from fastapi import Request
 from fastapi.responses import JSONResponse
+import jwt
+from app.core.security import SECRET_KEY, ALGORITHM
 
 
-# Лимитер с хранилищем в памяти (считает запросы по IP)
-limiter = Limiter(key_func=get_remote_address)
+def get_rate_limit_key(request: Request) -> str:
+    """
+    Ключ для rate limiting. Приоритет:
+    1) если есть валидный Bearer-токен -> user_id (у каждого юзера свой лимит)
+    2) иначе -> реальный IP клиента из X-Forwarded-For (для логина/регистрации)
+    3) иначе -> request.client.host (fallback для локальной разработки)
+    """
+    # 1. Авторизованные запросы: ключ по user_id
+    auth = request.headers.get("Authorization", "")
+    if auth.startswith("Bearer "):
+        try:
+            payload = jwt.decode(auth[7:], SECRET_KEY, algorithms=[ALGORITHM])
+            user_id = payload.get("sub")
+            if user_id:
+                return f"user:{user_id}"
+        except jwt.PyJWTError:
+            pass  # токен битый/просрочен -> считаем по IP
+
+    # 2. Реальный IP клиента (Railway добавляет X-Forwarded-For)
+    xff = request.headers.get("X-Forwarded-For", "")
+    if xff:
+        return f"ip:{xff.split(',')[0].strip()}"
+
+    # 3. Fallback (локально без прокси)
+    return f"ip:{get_remote_address(request)}"
 
 
-# Обработчик превышения лимита — возвращает 429
+limiter = Limiter(key_func=get_rate_limit_key)
+
+
 async def rate_limit_exceeded_handler(request: Request, exc: RateLimitExceeded):
     return JSONResponse(
         status_code=429,
