@@ -7,13 +7,14 @@ from sqlalchemy import (
     String,
     Numeric,
     DateTime,
-    Date,  # ← ДОБАВЛЕНО для date_from, date_to
+    Date,
     Text,
     func,
     Column,
-    UniqueConstraint  # ← ДОБАВЛЕНО для уникального ключа
+    UniqueConstraint,
+    Index, 
 )
-from sqlalchemy.dialects.postgresql import UUID, JSONB  # ← ДОБАВЛЕНО JSONB
+from sqlalchemy.dialects.postgresql import UUID, JSONB  
 from sqlalchemy.orm import relationship
 
 from app.db import Base
@@ -69,13 +70,20 @@ class Transaction(Base):
     category_id = Column(ForeignKey("categories.id", ondelete="SET NULL"), index=True)
     description = Column(Text)
     source = Column(String(20), nullable=False, default="text")
-    transaction_date = Column(DateTime(timezone=True), nullable=False, default=func.now())
+    transaction_date = Column(DateTime(timezone=True), nullable=False, default=func.now(), index=True) 
     created_at = Column(DateTime(timezone=True), server_default=func.now())
-    status = Column(String(20), nullable=False, default="pending")
+    status = Column(String(20), nullable=False, default="pending", index=True) 
 
     # Связи
     user = relationship("User", back_populates="transactions")
     category = relationship("Category", back_populates="transactions")
+
+    # Составные индексы для частых запросов
+    __table_args__ = (
+        Index('idx_transaction_user_date', 'user_id', 'transaction_date'),
+        Index('idx_transaction_user_status_date', 'user_id', 'status', 'transaction_date'),
+    )
+
 
 class InsightsCache(Base):
     __tablename__ = "insights_cache"

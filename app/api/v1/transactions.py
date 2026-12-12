@@ -1,5 +1,5 @@
 from fastapi import APIRouter, HTTPException, status, Depends, Query, UploadFile, File, Request
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import desc
 from typing import List, Optional
 from uuid import UUID
@@ -303,7 +303,7 @@ async def update_transaction(
     transaction_id: UUID, payload: TransactionUpdate,
     db: Session = Depends(get_db), current_user: User = Depends(get_current_user),
 ):
-    transaction = db.query(Transaction).filter(Transaction.id == transaction_id, Transaction.user_id == current_user.id).first()
+    transaction = db.query(Transaction).options(joinedload(Transaction.category)).filter(Transaction.id == transaction_id, Transaction.user_id == current_user.id).first()
     if not transaction:
         raise HTTPException(status_code=404, detail="Транзакция не найдена")
     if payload.status == "confirmed":
@@ -322,17 +322,21 @@ async def update_transaction(
     db.commit()
     logger.info("🗑️ Insights cache invalidated for user")
 
-    category = db.query(Category).filter(Category.id == transaction.category_id).first()
+    category = transaction.category
     return {
-        "id": transaction.id, "user_id": transaction.user_id,
-        "amount": transaction.amount, "currency": transaction.currency,
-        "category_id": transaction.category_id,
-        "category_name": category.name if category else "",
-        "category_color": category.color if category else None,
-        "category_icon": category.icon if category else None,
-        "description": transaction.description, "source": transaction.source,
-        "transaction_date": transaction.transaction_date, "status": transaction.status,
-        "created_at": transaction.created_at,
+    "id": transaction.id,
+    "user_id": transaction.user_id,
+    "amount": transaction.amount,
+    "currency": transaction.currency,
+    "category_id": transaction.category_id,
+    "category_name": category.name if category else "",
+    "category_color": category.color if category else None,
+    "category_icon": category.icon if category else None,
+    "description": transaction.description,
+    "source": transaction.source,
+    "transaction_date": transaction.transaction_date,
+    "status": transaction.status,
+    "created_at": transaction.created_at,
     }
 
 
