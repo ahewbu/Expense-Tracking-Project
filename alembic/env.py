@@ -22,7 +22,7 @@ if config.config_file_name is not None:
 target_metadata = Base.metadata
 
 # Берём DATABASE_URL из переменной окружения
-config.set_main_option("sqlalchemy.url", os.environ["DATABASE_URL"])
+config.set_main_option("sqlalchemy.url", (os.getenv('MIGRATION_DATABASE_URL') or os.environ['DATABASE_URL']).replace('%', '%%'))
 
 
 def run_migrations_offline() -> None:

@@ -1,40 +1,42 @@
 services:
   db:
     image: postgres:16-alpine
-    container_name: glenzhik_db
     restart: unless-stopped
     environment:
-      POSTGRES_USER: glenzhik
-      POSTGRES_PASSWORD: glenzhik_secret
-      POSTGRES_DB: glenzhik
+      POSTGRES_USER: ${POSTGRES_USER:-expense_bootstrap}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-expenses_db}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5430:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U glenzhik -d glenzhik"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-expense_bootstrap} -d ${POSTGRES_DB:-expenses_db}"]
       interval: 5s
       timeout: 5s
-      retries: 5
-
+      retries: 10
   api:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    container_name: glenzhik_api
-    restart: unless-stopped
-    env_file:
-      - .env  # <-- НОВОЕ: читаем переменные из .env
+    build: .
     environment:
-      DATABASE_URL: postgresql+psycopg://glenzhik:glenzhik_secret@db:5432/glenzhik
+      DATABASE_URL: ${DATABASE_URL:?Set application DATABASE_URL}
+      SECRET_KEY: ${SECRET_KEY:-}
+      GIGACHAT_AUTH_KEY: ${GIGACHAT_AUTH_KEY:-}
+      GIGACHAT_SCOPE: ${GIGACHAT_SCOPE:-GIGACHAT_API_PERS}
+      GIGACHAT_MODEL: ${GIGACHAT_MODEL:-GigaChat-2-Pro}
+      ASR_MODEL: ${ASR_MODEL:-medium}
+      ASR_PROFILE: ${ASR_PROFILE:-vad}
+      GIGACHAT_CHAT_URL: ${GIGACHAT_CHAT_URL:-https://api.giga.chat/v1/chat/completions}
+      GIGACHAT_CA_BUNDLE: ${GIGACHAT_CA_BUNDLE:-}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8081}
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}
       ENV: development
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     volumes:
-      - .:/app
+      - ./app:/app/app
     depends_on:
       db:
         condition: service_healthy
-
 volumes:
   pgdata:
