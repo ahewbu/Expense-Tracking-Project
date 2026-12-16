@@ -18,7 +18,9 @@ DOCS_PREFIX = os.getenv("DOCS_PREFIX")
 
 # === Настройка docs по окружению ===
 if ENV == 'production':
-    docs_url = redoc_url = openapi_url = None
+    docs_url = f'{DOCS_PREFIX}/docs' if DOCS_PREFIX else None
+    redoc_url = None
+    openapi_url = f'{DOCS_PREFIX}/openapi.json' if DOCS_PREFIX else None
 else:
     prefix = DOCS_PREFIX or ''
     docs_url = prefix + '/docs'
