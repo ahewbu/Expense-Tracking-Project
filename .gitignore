@@ -19,7 +19,10 @@ ENV/
 .env
 .env.local
 .env.production
-.env.example
+!.env.example
+artifacts/
+frontend/android/
+frontend/ios/
 
 # --- IDE ---
 .vscode/
