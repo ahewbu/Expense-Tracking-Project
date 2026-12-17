@@ -3,11 +3,17 @@ from pydantic import BaseModel, Field, ConfigDict, field_validator
 from datetime import datetime
 from typing import Optional, List, Literal
 from uuid import UUID
+from decimal import Decimal
 
 
 # === ЗАПРОСЫ ===
 
 class TransactionParseRequest(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    owner_id: Optional[UUID] = None
+    client_operation_id: Optional[UUID] = None
+    captured_at: Optional[datetime] = None
+    timezone: str = Field('UTC', max_length=100)
     text: str = Field(..., description="Сырой текст от пользователя или ASR", example="Купил кофе за 250 рублей", min_length=1, max_length=500)
 
     @field_validator('text')
@@ -19,7 +25,8 @@ class TransactionParseRequest(BaseModel):
 
 
 class TransactionCreate(BaseModel):
-    amount: float = Field(..., description="Сумма транзакции", example=250.0, gt=0)
+    model_config = ConfigDict(extra='forbid')
+    amount: Decimal = Field(..., description="Сумма транзакции", example=250.0, gt=0, le=1_000_000, max_digits=9, decimal_places=2, allow_inf_nan=False)
     category_id: UUID = Field(..., description="UUID категории из БД")
     transaction_date: Optional[datetime] = Field(None, description="Дата транзакции")
     description: Optional[str] = Field(None, description="Описание", max_length=500)
@@ -35,11 +42,19 @@ class TransactionCreate(BaseModel):
 
 
 class TransactionUpdate(BaseModel):
-    amount: Optional[float] = Field(None, gt=0)
+    model_config = ConfigDict(extra='forbid')
+    amount: Optional[Decimal] = Field(None, gt=0, le=1_000_000, max_digits=9, decimal_places=2, allow_inf_nan=False)
     category_id: Optional[UUID] = None
     transaction_date: Optional[datetime] = None
     description: Optional[str] = Field(None, max_length=500)
     status: Optional[str] = None
+
+    @field_validator('amount', 'category_id', 'transaction_date', 'status')
+    @classmethod
+    def explicit_null_is_invalid(cls, value):
+        if value is None:
+            raise ValueError('Поле не может быть null')
+        return value
 
     @field_validator('amount')
     @classmethod
@@ -60,6 +75,7 @@ class TransactionUpdate(BaseModel):
 
 
 class CategoryCreate(BaseModel):
+    model_config = ConfigDict(extra='forbid')
     name: str = Field(..., example="Продукты", min_length=1, max_length=100)
     icon: Optional[str] = Field(None, example="cart", max_length=50)
     color: Optional[str] = Field(None, example="#FF6B6B", max_length=7)
@@ -67,12 +83,12 @@ class CategoryCreate(BaseModel):
     @field_validator('name')
     @classmethod
     def name_must_be_valid(cls, v):
-        v = v.strip()
+        v = ' '.join(v.split())
         if not v:
             raise ValueError('Название категории не может быть пустым')
         if re.search(r'[<>\'";]', v):
             raise ValueError('Название содержит недопустимые символы')
-        return v
+        return v[:1].upper() + v[1:]
 
     @field_validator('icon')
     @classmethod
@@ -97,19 +113,29 @@ class CategoryCreate(BaseModel):
 # === ОТВЕТЫ ===
 
 class TransactionParseResponse(BaseModel):
-    amount: Optional[float] = Field(None, description="Сумма (null, если ИИ не услышал)", example=250.0)
-    category: str = Field(..., description="Название категории", example="Продукты")
+    model_config = ConfigDict(extra='forbid')
+    amount: Optional[Decimal] = Field(None, ge=0, le=1_000_000, decimal_places=2, allow_inf_nan=False)
+    category: str = Field(..., min_length=1, max_length=100)
     date: Optional[str] = Field(None, description="Дата YYYY-MM-DD или null", example="2026-11-14")
     description: str = Field(..., description="Краткое описание", example="Молоко и хлеб", max_length=500)
     category_match: Literal["exact", "suggested", "unknown"] = Field("exact", description="Тип совпадения категории")
-    suggested_new_category: Optional[str] = Field(None, description="Новая категория, если category_match='suggested'")
+    suggested_new_category: Optional[str] = Field(None, max_length=100)
+
+    @field_validator('date')
+    @classmethod
+    def valid_date(cls, value):
+        if value is not None:
+            from datetime import date
+            if date.fromisoformat(value).isoformat() != value:
+                raise ValueError('Дата должна быть в формате YYYY-MM-DD')
+        return value
 
     @field_validator('amount')
     @classmethod
-    def amount_must_be_positive(cls, v: Optional[float]) -> Optional[float]:
+    def amount_must_be_positive(cls, v: Optional[Decimal]) -> Optional[Decimal]:
         if v is not None and v < 0:
             raise ValueError('Сумма не может быть отрицательной')
-        return v if v is not None else 0.0
+        return v
 
 
 class TransactionResponse(BaseModel):
@@ -138,14 +164,19 @@ class CategoryResponse(BaseModel):
     name: str
     icon: Optional[str] = None
     color: Optional[str] = None
+    transactions_count: int = 0
 
     model_config = ConfigDict(from_attributes=True)
 
 
 class CategoryStat(BaseModel):
-    category_id: UUID
+    category_id: Optional[UUID] = None
     category_name: str
     total: float
+    color: Optional[str] = None
+    icon: Optional[str] = None
+    count: int = 0
+    percentage: float = 0
 
 
 class PeriodInfo(BaseModel):
@@ -159,9 +190,19 @@ class StatsSummaryResponse(BaseModel):
     previous_total: Optional[float] = None
     delta_percent: Optional[float] = None
     by_category: List[CategoryStat]
+    transactions_count: int = 0
+    average_check: float = 0
+    average_daily: float = 0
+    elapsed_days: int = 0
+    previous_average_daily: Optional[float] = None
+    comparison_metric: str = 'average_daily'
+    timezone: str = 'UTC'
+    series: List[dict] = Field(default_factory=list)
+    category_comparison: List[dict] = Field(default_factory=list)
 
 class PaginatedTransactionsResponse(BaseModel):
     items: List[TransactionResponse]
     total: int
     skip: int
     limit: int
+    total_amount: float = 0

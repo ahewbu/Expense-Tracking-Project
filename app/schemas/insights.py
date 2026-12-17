@@ -8,6 +8,8 @@ class CategoryStat(BaseModel):
     total: float = Field(..., description="Сумма трат")
     percentage: float = Field(..., description="Процент от общих трат")
     type: str = Field(..., description="Тип: mandatory или optional")
+    color: Optional[str] = None
+    icon: Optional[str] = None
 
 
 class FinancialHealth(BaseModel):
@@ -59,6 +61,10 @@ class SavingsAdvice(BaseModel):
 
 
 class InsightsResponse(BaseModel):
+    ai_status: str = 'available'
+    recommendations_stale: bool = False
+    recommendations_generated_at: Optional[str] = None
+    category_comparison: List[dict] = Field(default_factory=list)
     """Полный ответ с AI-инсайтами."""
     period: PeriodInfo
     summary: Summary
