@@ -16,7 +16,7 @@ def get_rate_limit_key(request: Request) -> str:
     """
     # 1. Авторизованные запросы: ключ по user_id
     auth = request.headers.get("Authorization", "")
-    if auth.startswith("Bearer "):
+    if auth.startswith("Bearer ") and '/auth/' not in request.url.path:
         try:
             payload = jwt.decode(auth[7:], SECRET_KEY, algorithms=[ALGORITHM])
             user_id = payload.get("sub")
@@ -26,9 +26,8 @@ def get_rate_limit_key(request: Request) -> str:
             pass  # токен битый/просрочен -> считаем по IP
 
     # 2. Реальный IP клиента (Railway добавляет X-Forwarded-For)
-    xff = request.headers.get("X-Forwarded-For", "")
-    if xff:
-        return f"ip:{xff.split(',')[0].strip()}"
+    # request.client устанавливает сервер после проверки доверенного прокси.
+    # Произвольный клиентский X-Forwarded-For не участвует в вычислении ключа.
 
     # 3. Fallback (локально без прокси)
     return f"ip:{get_remote_address(request)}"

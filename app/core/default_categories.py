@@ -9,11 +9,11 @@ DEFAULT_CATEGORIES = [
     {"name": "Жильё и ЖКХ", "icon": "home", "color": "#45B7D1"},
     {"name": "Связь и интернет", "icon": "wifi", "color": "#98D8C8"},
     {"name": "Здоровье", "icon": "medkit", "color": "#FFEAA7"},
-    {"name": "Страхование", "icon": "shield-checkmark", "color": "#A29BFE"},
+    {"name": "Хобби", "icon": "color-palette", "color": "#A29BFE"},
     {"name": "Развлечения", "icon": "game-controller", "color": "#96CEB4"},
-    {"name": "Одежда и обувь", "icon": "shirt", "color": "#DDA0DD"},
-    {"name": "Красота и уход", "icon": "sparkles", "color": "#F78FB3"},
-    {"name": "Электроника", "icon": "laptop", "color": "#74B9FF"},
+    {"name": "Одежда", "icon": "shirt", "color": "#DDA0DD"},
+    {"name": "Красота", "icon": "sparkles", "color": "#F78FB3"},
+    {"name": "Техника", "icon": "laptop", "color": "#74B9FF"},
     {"name": "Дом и ремонт", "icon": "hammer", "color": "#E17055"},
     {"name": "Образование", "icon": "school", "color": "#FDCB6E"},
     {"name": "Путешествия", "icon": "airplane", "color": "#55EFC4"},
@@ -42,7 +42,7 @@ def ensure_default_categories(db: Session, user_id: UUID) -> None:
             ))
             added = True
     if added:
-        db.commit()
+        db.flush()
 
 
 def create_default_categories(db: Session, user_id: UUID) -> None:

@@ -10,10 +10,11 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.models.models import User
+from app.core.config import SECRET_KEY
+from uuid import UUID
 
 # === НАСТРОЙКИ (читаем из переменных окружения) ===
-# Если SECRET_KEY не задан в .env — используем fallback (только для разработки!)
-SECRET_KEY = os.getenv("SECRET_KEY", "dev-fallback-key-change-in-production-!!!")
+# Конфигурация проверяется до запуска приложения.
 
 # Проверка длины ключа (минимум 32 символа для HS256)
 if len(SECRET_KEY) < 32:
@@ -34,11 +35,18 @@ oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
     """Проверяет, совпадает ли пароль с хешем."""
-    return pwd_context.verify(plain_password, hashed_password)
+    if len(plain_password.encode('utf-8')) > 72:
+        return False
+    try:
+        return pwd_context.verify(plain_password, hashed_password)
+    except (ValueError, TypeError):
+        return False
 
 
 def get_password_hash(password: str) -> str:
     """Хеширует пароль."""
+    if len(password.encode('utf-8')) > 72:
+        raise ValueError('Пароль должен занимать не более 72 байт UTF-8')
     return pwd_context.hash(password)
 
 
@@ -51,6 +59,7 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -
         expire = datetime.utcnow() + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     
     to_encode.update({"exp": expire})
+    to_encode.setdefault('ver', 0)
     encoded_jwt = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
     return encoded_jwt
 
@@ -69,15 +78,13 @@ def get_current_user(
     )
     
     try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        user_id: str = payload.get("sub")
-        if user_id is None:
-            raise credentials_exception
-    except jwt.PyJWTError:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM], options={'require': ['exp', 'sub']})
+        user_id = UUID(payload['sub'])
+    except (jwt.PyJWTError, ValueError, TypeError, AttributeError):
         raise credentials_exception
     
     user = db.query(User).filter(User.id == user_id).first()
-    if user is None:
+    if user is None or payload.get('ver', 0) != user.token_version:
         raise credentials_exception
     
     return user

@@ -9,9 +9,19 @@ class UserRegister(BaseModel):
     password: str = Field(..., min_length=8, max_length=100, description="Пароль (мин. 8 символов)")
     full_name: str = Field(..., max_length=150, description="Полное имя")
 
+    @field_validator('full_name')
+    @classmethod
+    def valid_name(cls, value):
+        value = ' '.join(value.split())
+        if not value:
+            raise ValueError('Введите имя')
+        return value
+
     @field_validator('password')
     @classmethod
     def password_must_be_strong(cls, v: str) -> str:
+        if len(v.encode('utf-8')) > 72:
+            raise ValueError('Пароль должен занимать не более 72 байт UTF-8')
         if len(v) < 8:
             raise ValueError('Пароль должен содержать минимум 8 символов')
         if not re.search(r'[A-Z]', v):
@@ -52,11 +62,20 @@ class UserUpdate(BaseModel):
     old_password: Optional[str] = Field(None, description="Текущий пароль (нужен для смены)")
     new_password: Optional[str] = Field(None, min_length=8, max_length=100, description="Новый пароль")
 
+    @field_validator('full_name')
+    @classmethod
+    def valid_name(cls, value):
+        if value is None or not value.strip():
+            raise ValueError('Введите имя')
+        return ' '.join(value.split())
+
     @field_validator('new_password')
     @classmethod
     def new_password_must_be_strong(cls, v: Optional[str]) -> Optional[str]:
         if v is None:
             return v
+        if len(v.encode('utf-8')) > 72:
+            raise ValueError('Пароль должен занимать не более 72 байт UTF-8')
         if len(v) < 8:
             raise ValueError('Пароль должен содержать минимум 8 символов')
         if not re.search(r'[A-Z]', v):
