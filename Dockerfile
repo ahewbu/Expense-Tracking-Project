@@ -7,6 +7,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY app ./app
 COPY alembic ./alembic
 COPY alembic.ini .
+COPY certs/russian_trusted_root_ca_pem.crt /app/certs/russian_trusted_root_ca_pem.crt
 RUN useradd --create-home --uid 10001 expense
 USER expense
 ENV ENV=production PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
