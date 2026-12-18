@@ -1,161 +1,140 @@
-import { View, Text, Modal, TouchableOpacity, ScrollView, StyleSheet } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Platform, Modal, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, radii, spacing, text as t } from '../theme/theme';
+import { Button, IconButton, money, useReducedMotion } from './ui';
+import Orbs from './Orbs';
+import { colors, text as t } from '../theme/theme';
+const PAGES = [0, 1, 2];
+const PAGE_LABELS = ['Финансовое здоровье', 'Сводка и категории', 'Рекомендации и экономия'];
 
-export default function InsightsModal({ visible, onClose, data }) {
-  if (!data) return null;
-
-  const { financial_health, top_categories, recommendations, savings_potential, summary } = data;
-
-  const healthColors = {
-    excellent: '#10B981',
-    good: '#84CC16',
-    normal: '#F59E0B',
-    warning: '#F97316',
-    critical: '#EF4444',
-  };
-  const healthColor = healthColors[financial_health?.score] || colors.textMuted;
-
-  return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.overlay}>
-        <View style={styles.modalContainer}>
-          <View style={styles.header}>
-            <Text style={styles.headerTitle}>Полный AI-анализ</Text>
-            <TouchableOpacity onPress={onClose} style={styles.closeButton}>
-              <Ionicons name="close" size={24} color={colors.text} />
-            </TouchableOpacity>
-          </View>
-
-          <ScrollView style={styles.scroll} showsVerticalScrollIndicator={false}>
-            {/* 1. Финансовое здоровье */}
-            <View style={[styles.card, { borderLeftWidth: 4, borderLeftColor: healthColor }]}>
-              <View style={styles.row}>
-                <Ionicons name="heart" size={20} color={healthColor} />
-                <Text style={[t.h2, { marginLeft: 8, color: healthColor }]}>{financial_health.label}</Text>
-              </View>
-              <Text style={[t.body, { marginTop: 8, color: colors.textSecondary }]}>
-                {financial_health.explanation}
-              </Text>
-            </View>
-
-            {/* 2. Краткая сводка */}
-            <View style={styles.card}>
-              <Text style={[t.label, { marginBottom: 12 }]}>Сводка за период</Text>
-              <View style={styles.statsRow}>
-                <View style={styles.statItem}>
-                  <Text style={t.caption}>Всего трат</Text>
-                  <Text style={t.amount}>{summary.total.toLocaleString('ru-RU')} ₽</Text>
-                </View>
-                <View style={styles.statItem}>
-                  <Text style={t.caption}>Транзакций</Text>
-                  <Text style={t.amount}>{summary.transactions_count}</Text>
-                </View>
-                <View style={styles.statItem}>
-                  <Text style={t.caption}>Средний чек</Text>
-                  <Text style={t.amount}>{Math.round(summary.average_check).toLocaleString('ru-RU')} ₽</Text>
-                </View>
-              </View>
-            </View>
-
-            {/* 3. Топ категорий */}
-            {top_categories.length > 0 && (
-              <View style={styles.card}>
-                <Text style={[t.label, { marginBottom: 12 }]}>Топ категорий</Text>
-                {top_categories.map((cat, idx) => (
-                  <View key={idx} style={styles.categoryRow}>
-                    <View style={styles.catInfo}>
-                      <Text style={t.body}>{cat.name}</Text>
-                      <Text style={t.caption}>{cat.type === 'mandatory' ? 'Обязательная' : 'Опциональная'}</Text>
-                    </View>
-                    <View style={styles.catAmount}>
-                      <Text style={t.amount}>{cat.total.toLocaleString('ru-RU')} ₽</Text>
-                      <Text style={[t.caption, { color: colors.lavenderDeep }]}>{cat.percentage.toFixed(1)}%</Text>
-                    </View>
-                  </View>
-                ))}
-              </View>
-            )}
-
-            {/* 4. Рекомендации */}
-            {recommendations.length > 0 && (
-              <View style={styles.card}>
-                <Text style={[t.label, { marginBottom: 12 }]}>Рекомендации по оптимизации</Text>
-                {recommendations.map((rec, idx) => (
-                  <View key={idx} style={styles.recRow}>
-                    <View style={styles.recHeader}>
-                      <Text style={[t.body, { fontWeight: '600' }]}>{rec.category}</Text>
-                      <Text style={[t.caption, { color: colors.oliveDeep }]}>
-                        Экономия: {rec.savings.toLocaleString('ru-RU')} ₽
-                      </Text>
-                    </View>
-                    <Text style={[t.body, { color: colors.textSecondary, marginTop: 4 }]}>{rec.text}</Text>
-                  </View>
-                ))}
-              </View>
-            )}
-
-            {/* 5. Потенциал экономии */}
-            <View style={[styles.card, { backgroundColor: colors.oliveSoft }]}>
-              <View style={styles.row}>
-                <Ionicons name="wallet" size={20} color={colors.oliveDeep} />
-                <Text style={[t.h2, { marginLeft: 8, color: colors.oliveDeep }]}>Потенциал экономии</Text>
-              </View>
-              <Text style={[t.amount, { fontSize: 24, color: colors.oliveDeep, marginTop: 8 }]}>
-                ~{savings_potential.total.toLocaleString('ru-RU')} ₽
-              </Text>
-              <Text style={[t.body, { color: colors.textSecondary, marginTop: 4 }]}>
-                {savings_potential.text}
-              </Text>
-            </View>
-          </ScrollView>
-        </View>
-      </View>
-    </Modal>
-  );
+function pageFromOffset(offset, pageWidth) {
+  if (!Number.isFinite(offset) || !Number.isFinite(pageWidth) || pageWidth <= 0) return null;
+  return Math.max(0, Math.min(PAGES.length - 1, Math.round(offset / pageWidth)));
 }
 
-const styles = StyleSheet.create({
-  overlay: { flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.5)', justifyContent: 'flex-end' },
-  modalContainer: {
-    backgroundColor: colors.bg,
-    borderTopLeftRadius: radii.card,
-    borderTopRightRadius: radii.card,
-    height: '85%',
-    paddingBottom: spacing.lg,
-  },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: spacing.lg,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  headerTitle: { ...t.h2 },
-  closeButton: { padding: 4 },
-  scroll: { flex: 1, paddingHorizontal: spacing.lg, paddingTop: spacing.lg },
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.card,
-    padding: spacing.lg,
-    marginBottom: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  row: { flexDirection: 'row', alignItems: 'center' },
-  statsRow: { flexDirection: 'row', justifyContent: 'space-between' },
-  statItem: { alignItems: 'center', flex: 1 },
-  categoryRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  catInfo: { flex: 1 },
-  catAmount: { alignItems: 'flex-end' },
-  recRow: { marginBottom: spacing.md },
-  recHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-});
+export default function InsightsModal({ visible, onClose, data, loading = false, error = '', onRetry }) {
+  const { width: windowWidth } = useWindowDimensions();
+  const [viewport, setViewport] = useState({ width: 0, height: 0 });
+  const width = viewport.width || windowWidth;
+  const [page, setPage] = useState(0);
+  const pager = useRef(null);
+  const x = useRef(new Animated.Value(0)).current;
+  const heart = useRef(new Animated.Value(1)).current;
+  const reduced = useReducedMotion();
+  useEffect(() => {
+    if (!visible || reduced) return;
+    const animation = Animated.loop(Animated.sequence([
+      Animated.timing(heart, { toValue: 1.08, duration: 600, useNativeDriver: Platform.OS !== 'web' }),
+      Animated.timing(heart, { toValue: 1, duration: 600, useNativeDriver: Platform.OS !== 'web' }),
+    ]));
+    animation.start(); return () => { animation.stop(); heart.setValue(1); };
+  }, [visible, reduced]);
+  useEffect(() => {
+    if (visible) {
+      setPage(0);
+      x.setValue(0);
+    }
+  }, [visible, x]);
+
+  const onViewportLayout = useCallback(({ nativeEvent: { layout } }) => {
+    setViewport((previous) => previous.width === layout.width && previous.height === layout.height
+      ? previous : { width: layout.width, height: layout.height });
+  }, []);
+
+  // Web scrolling (including a trackpad) need not emit a momentum-end event.
+  // Use the actual horizontal offset on every platform, including scrollTo.
+  const syncPage = useCallback(({ nativeEvent }) => {
+    if (!visible) return;
+    const next = pageFromOffset(nativeEvent.contentOffset?.x, nativeEvent.layoutMeasurement?.width || width);
+    if (next !== null) setPage((previous) => previous === next ? previous : next);
+  }, [visible, width]);
+  const onScroll = useMemo(() => Animated.event(
+    [{ nativeEvent: { contentOffset: { x } } }],
+    { useNativeDriver: Platform.OS !== 'web', listener: syncPage },
+  ), [x, syncPage]);
+
+  const selectPage = useCallback((next) => {
+    if (!PAGES.includes(next) || width <= 0) return;
+    const node = pager.current;
+    const scroll = typeof node?.scrollTo === 'function' ? node : node?.getNode?.();
+    scroll?.scrollTo({ x: next * width, y: 0, animated: !reduced });
+  }, [width, reduced]);
+  const recommendations = Array.isArray(data?.recommendations) ? data.recommendations : [];
+  const stale = Boolean(data?.recommendations_stale);
+  const ready = data?.ai_status === 'available' || stale;
+  const generatedAt = data?.recommendations_generated_at ? new Date(data.recommendations_generated_at) : null;
+  const generatedLabel = generatedAt && !Number.isNaN(generatedAt.getTime()) ? generatedAt.toLocaleString('ru-RU') : ''; 
+  const emptyMessage = loading ? 'Анализируем расходы…' : error ? error : data?.ai_status === 'insufficient_data' ? 'Добавьте минимум три подтверждённых расхода на общую сумму от 1000 ₽.' : data?.ai_status === 'unavailable' ? 'Не удалось получить корректные рекомендации ИИ. Повторите анализ.' : data?.ai_status === 'not_generated' ? 'Рекомендации ещё не сформированы. Нажмите «Обновить анализ».' : !data ? 'Анализ ещё не загружен.' : 'За этот период не найдено обоснованных рекомендаций по экономии.';
+  const white = { color: colors.white };
+  const panel = { padding: 20, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.12)', marginBottom: 16 };
+  return <Modal visible={visible} animationType={reduced ? 'none' : 'slide'} onRequestClose={onClose}>
+    <Orbs style={{ flex: 1 }} scrollX={x}><SafeAreaView style={{ flex: 1, minHeight: 0 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, flexShrink: 0 }}>
+        <Ionicons name="sparkles" color={colors.white} size={20} /><Text style={[t.body, white, { flex: 1, textAlign: 'center', letterSpacing: 1 }]}>AI-анализ</Text>
+        <IconButton name="close" label="Закрыть AI-анализ" color={colors.white} onPress={onClose} />
+      </View>
+      {!!error && !!data && <Text style={[t.caption, white, { paddingHorizontal: 24, paddingVertical: 8 }]}>{error} Показаны последние доступные данные.</Text>}
+      <View style={{ flex: 1, minHeight: 0, overflow: 'hidden' }} onLayout={onViewportLayout}>
+      <Animated.ScrollView ref={pager} horizontal pagingEnabled key={visible ? 'open' : 'closed'}
+        style={{ flex: 1, minHeight: 0 }} contentContainerStyle={{ alignItems: 'stretch' }}
+        showsHorizontalScrollIndicator={false} scrollEventThrottle={16}
+        onScroll={onScroll} onMomentumScrollEnd={syncPage}>
+        {PAGES.map((slide) => <ScrollView key={slide} nestedScrollEnabled
+          style={{ width, height: viewport.height || '100%', flexGrow: 0, flexShrink: 0, minHeight: 0 }}
+          contentContainerStyle={{ padding: 24, paddingBottom: 40, flexGrow: 1 }}>
+          {slide === 0 && <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+            <Animated.View style={{ transform: [{ scale: heart }], marginBottom: 30 }}><Ionicons name="heart" size={150} color={colors.white} /></Animated.View>
+            <Text style={[t.h1, white, { textAlign: 'center', marginBottom: 16 }]}>{data?.financial_health?.label || (loading ? 'Загружаем анализ' : error ? 'Анализ недоступен' : 'Недостаточно данных')}</Text>
+            <Text style={[t.body, white, { textAlign: 'center' }]}>{data?.financial_health?.explanation || error || 'Начни добавлять траты — ИИ проанализирует их'}</Text>
+            {!!error && <Button title="Повторить загрузку" onPress={onRetry} loading={loading} style={{ marginTop: 24 }} />}
+            {data?.ai_status === 'unavailable' && <Text style={[t.body, white, { marginTop: 20 }]}>Рекомендации временно недоступны.</Text>}
+          </View>}
+          {slide === 1 && <>
+            <View style={panel}><Text style={[t.h2, white]}>Сводка за период</Text>
+              <Text style={[t.caption, white, { marginVertical: 12 }]}>{data ? data.period.from_date + ' — ' + data.period.to_date : 'Период не загружен'}</Text>
+              <Text style={[t.h1, white]}>{data ? money(data.summary.total) : '—'}</Text>
+              <Text style={[t.body, white, { marginTop: 12 }]}>Расходов — {data ? data.summary.transactions_count : '—'}</Text>
+              <Text style={[t.body, white]}>Средняя сумма — {data ? money(data.summary.average_check) : '—'}</Text>
+            </View>
+            <Text style={[t.h2, white, { marginBottom: 16 }]}>Топ категорий</Text>
+            {(data?.top_categories || []).map((category) => <View key={category.name} style={panel}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Ionicons name={category.icon || 'cube-outline'} size={22} color={colors.white} />
+                <Text style={[t.body, white, { flex: 1 }]}>{category.name}</Text><Text style={[t.body, white]}>{Number(category.percentage || 0).toFixed(1)}%</Text></View>
+              <Text style={[t.amount, white, { marginVertical: 8 }]}>{money(category.total)}</Text>
+              <View style={{ height: 5, borderRadius: 5, backgroundColor: 'rgba(255,255,255,.2)' }}><View style={{ width: Math.max(0, Math.min(100, Number(category.percentage) || 0)) + '%', height: 5, borderRadius: 5, backgroundColor: category.color || colors.olive }} /></View>
+            </View>)}
+          </>}
+          {slide === 2 && <>
+            {stale && <View style={panel} accessibilityLiveRegion="polite">
+              <Text style={[t.body, white]}>Рекомендации не обновлены. Ниже показан предыдущий анализ{generatedLabel ? ` от ${generatedLabel}` : ''}. Суммы могут отличаться от актуальных расходов.</Text>
+            </View>}
+            {loading && <Text style={[t.caption, white, { marginTop: 12 }]}>Обновляем рекомендации…</Text>}
+            <Text style={[t.h2, white, { marginTop: 24 }]}>Потенциал экономии</Text>
+            <Text style={{ ...t.h1, fontSize: 44, color: colors.olive, marginVertical: 24 }}>{ready && recommendations.length ? 'до ' + money(data.savings_potential?.total) : '—'}</Text>
+            <Text style={[t.body, white, { marginBottom: 24 }]}>{stale ? 'По данным предыдущего анализа' : 'За выбранный период'}</Text>
+            <Text style={[t.h2, white, { marginBottom: 16 }]}>Рекомендации по оптимизации</Text>
+            {ready && recommendations.map((rec) => <View key={rec.category} style={panel}>
+              <Ionicons name="bulb-outline" size={24} color={colors.olive} /><Text style={[t.h2, white, { marginTop: 8 }]}>{rec.category}</Text><Text style={[t.body, white, { marginVertical: 12 }]}>{rec.text}</Text>
+              <Text style={[t.caption, white]}>{stale ? 'Траты на момент анализа' : 'Текущие траты'} — {money(rec.current)}</Text>
+              <Text style={[t.caption, white, { marginBottom: 8 }]}>Ориентир — {money(rec.suggested)}</Text>
+              <Text style={[t.amount, { color: colors.olive }]}>Возможная экономия — {money(rec.savings)}</Text>
+            </View>)}
+            {(!ready || !recommendations.length) && <Text style={[t.body, white]}>{emptyMessage}</Text>}
+            {ready && recommendations.length > 0 && <Text style={[t.caption, white]}>Оценка при сокращении необязательной части расходов на 15% за аналогичный период. Это не гарантированная экономия.</Text>}
+            {Boolean(onRetry) && <Button title="Обновить анализ" onPress={onRetry} loading={loading} style={{ marginTop: 24 }} />}
+          </>}
+        </ScrollView>)}
+      </Animated.ScrollView>
+      </View>
+      <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', paddingVertical: 8, flexShrink: 0 }}>
+        {PAGES.map((i) => <Pressable key={i} onPress={() => selectPage(i)} accessibilityRole="button"
+          accessibilityLabel={`${PAGE_LABELS[i]}, слайд ${i + 1} из ${PAGES.length}`}
+          accessibilityState={{ selected: page === i }}
+          style={{ minWidth: 32, minHeight: 32, alignItems: 'center', justifyContent: 'center' }}>
+          <View style={{ width: page === i ? 24 : 8, height: 8, borderRadius: 4, backgroundColor: colors.white, opacity: page === i ? 1 : .4 }} />
+        </Pressable>)}
+      </View>
+    </SafeAreaView></Orbs>
+  </Modal>;
+}

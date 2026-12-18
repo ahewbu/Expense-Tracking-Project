@@ -1,152 +1,120 @@
-import { View, Text, FlatList, TouchableOpacity, RefreshControl, StyleSheet } from 'react-native';
-import { useFocusEffect, router } from 'expo-router';
-import { useState, useCallback, useRef } from 'react';
-import { getTransactions, deleteTransaction, updateTransaction } from '../../api/transactions';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FlatList, ScrollView, Platform, Text, TextInput, Pressable, View, ActivityIndicator, useWindowDimensions } from 'react-native';
+import { router, useFocusEffect } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import { getTransactionPage, getCategories, updateTransaction, deleteTransaction, exportTransactions, errorMessage } from '../../api/transactions';
+import { Page, Header, IconButton, Button, Field, Sheet, Confirm, ErrorText, money, s } from '../../components/ui';
+import CalendarRange, { formatDay } from '../../components/CalendarRange';
 import TransactionCard from '../../components/TransactionCard';
-import ActionModal from '../../components/ActionModal';
+import { subscribeChanges } from '../../utils/events';
 import { showToast } from '../../utils/toast';
-import { colors, radii, text as t } from '../../theme/theme';
-
+import { colors, text as t } from '../../theme/theme';
 export default function TransactionsScreen() {
-  const [transactions, setTransactions] = useState([]);
-  const [refreshing, setRefreshing] = useState(false);
-  const [actionModal, setActionModal] = useState({ visible: false, transaction: null });
-  const [pendingConfirmId, setPendingConfirmId] = useState(null);
-
-  const lastTapTime = useRef(0);
-
-  useFocusEffect(
-    useCallback(() => {
-      loadTransactions();
-    }, [])
-  );
-
-  const loadTransactions = async () => {
+  const { height: windowHeight } = useWindowDimensions();
+  const [search, setSearch] = useState(''), [query, setQuery] = useState('');
+  const [filters, setFilters] = useState({}), [rows, setRows] = useState([]), [total, setTotal] = useState(0), [sum, setSum] = useState(0);
+  const [categories, setCategories] = useState([]), [modal, setModal] = useState(''), [selected, setSelected] = useState(null);
+  const [minimum, setMinimum] = useState(''), [maximum, setMaximum] = useState(''), [error, setError] = useState(''), [busy, setBusy] = useState(false);
+  const request = useRef(0), controller = useRef(null), loading = useRef(false), offset = useRef(0), totalRef = useRef(0);
+  useEffect(() => { const timer = setTimeout(() => setQuery(search.trim()), 300); return () => clearTimeout(timer); }, [search]);
+  const params = useMemo(() => ({ q: query, ...filters }), [query, filters]);
+  const load = useCallback(async (reset = true) => {
+    if (!reset && (loading.current || offset.current >= totalRef.current)) return;
+    if (reset) {
+      controller.current?.abort();
+      offset.current = 0; totalRef.current = 0;
+      setRows([]); setTotal(0); setSum(0);
+    }
+    const id = ++request.current;
+    const abort = new AbortController(); controller.current = abort; loading.current = true; setBusy(true); setError('');
     try {
-      const data = await getTransactions();
-      setTransactions(Array.isArray(data) ? data : []);
-    } catch (e) {
-      console.error('Ошибка загрузки транзакций:', e);
-      showToast('error', 'Не удалось загрузить траты');
-    }
+      const requestedSkip = reset ? 0 : offset.current;
+      const page = await getTransactionPage({ ...params, limit: 30, skip: requestedSkip }, abort.signal);
+      if (id !== request.current) return;
+      setRows((previous) => {
+        const all = reset ? page.items : [...previous, ...page.items];
+        return [...new Map(all.map((row) => [row.id, row])).values()];
+      });
+      offset.current = requestedSkip + page.items.length;
+      totalRef.current = page.total;
+      if (!page.items.length && offset.current < page.total) {
+        setError('Не удалось загрузить следующую страницу. Обновите список.');
+      }
+      setTotal(page.total); setSum(page.total_amount);
+    } catch (e) { if (id === request.current && e.code !== 'ERR_CANCELED') setError(errorMessage(e)); }
+    finally { if (id === request.current) { setBusy(false); loading.current = false; } }
+  }, [params]);
+  useFocusEffect(useCallback(() => {
+    load(); getCategories().then(setCategories).catch(() => {});
+    const unsubscribe = subscribeChanges((type) => { if (type === 'data') load(); });
+    return () => { request.current++; controller.current?.abort(); loading.current = false; unsubscribe(); };
+  }, [load]));
+  const confirm = async (row) => { try { await updateTransaction(row.id, { status: 'confirmed' }); showToast('success', 'Трата подтверждена'); } catch (e) { showToast('error', errorMessage(e)); } };
+  const remove = async () => { try { await deleteTransaction(selected.id); setModal(''); setSelected(null); } catch (e) { setError(errorMessage(e)); } };
+  const change = (key, value) => setFilters((previous) => { const next = { ...previous }; if (value == null || value === '' || (Array.isArray(value) && !value.length)) delete next[key]; else next[key] = value; return next; });
+  const applyAmount = () => {
+    const min = minimum.replace(',', '.'), max = maximum.replace(',', '.');
+    if ((min && (!/^\d+(\.\d{1,2})?$/.test(min))) || (max && !/^\d+(\.\d{1,2})?$/.test(max)) || (min && max && Number(min) > Number(max))) { setError('Проверьте диапазон суммы'); return; }
+    setFilters((previous) => ({ ...previous, min_amount: min || undefined, max_amount: max || undefined })); setModal('');
   };
-
-  const onRefresh = async () => {
-    setRefreshing(true);
-    await loadTransactions();
-    setRefreshing(false);
+  const preset = (type) => {
+    const now = new Date(), start = new Date(now);
+    if (type === 'week') start.setDate(now.getDate() - ((now.getDay() + 6) % 7));
+    if (type === 'month') start.setDate(1);
+    if (type === 'year') { start.setMonth(0, 1); }
+    setFilters((previous) => ({ ...previous, date_from: formatDay(start), date_to: formatDay(now) })); setModal('');
   };
-
-  const handleTransactionPress = (item) => {
-    if (item.status !== 'pending') return;
-    const now = Date.now();
-    if (now - lastTapTime.current < 1000 && pendingConfirmId === item.id) {
-      handleConfirm(item);
-    } else {
-      setPendingConfirmId(item.id);
-      lastTapTime.current = now;
-      setTimeout(() => setPendingConfirmId(null), 1000);
-    }
-  };
-
-  const handleConfirm = async (transaction) => {
-    try {
-      await updateTransaction(transaction.id, { status: 'confirmed' });
-      setPendingConfirmId(null);
-      await loadTransactions();
-      showToast('success', 'Трата подтверждена');
-    } catch (e) {
-      console.error('Ошибка подтверждения:', e);
-      showToast('error', 'Не удалось подтвердить трату');
-    }
-  };
-
-  const handleLongPress = (item) => {
-    setActionModal({ visible: true, transaction: item });
-  };
-
-  const handleEdit = (item) => {
-    router.push({
-      pathname: '/edit-expense',
-      params: {
-        id: item.id,
-        amount: String(item.amount),
-        category_id: item.category_id,
-        description: item.description,
-        transaction_date: item.transaction_date,
-      },
-    });
-    setActionModal({ visible: false, transaction: null });
-  };
-
-  const handleDelete = async (transactionId) => {
-    try {
-      await deleteTransaction(transactionId);
-      setActionModal({ visible: false, transaction: null });
-      await loadTransactions();
-      showToast('success', 'Трата удалена');
-    } catch (e) {
-      console.error('Ошибка удаления:', e);
-      showToast('error', 'Не удалось удалить трату');
-    }
-  };
-
-  const renderTransaction = ({ item }) => (
-    <TouchableOpacity
-      onPress={() => handleTransactionPress(item)}
-      onLongPress={() => handleLongPress(item)}
-      delayLongPress={500}
-      activeOpacity={0.7}
-    >
-      <TransactionCard
-        description={item.description}
-        categoryName={item.category_name || 'Прочее'}
-        date={item.transaction_date}
-        amount={item.amount}
-        status={item.status}
-        isReadyToConfirm={pendingConfirmId === item.id}
-        icon={item.category_icon}
-        color={item.category_color}
-      />
-    </TouchableOpacity>
-  );
-
-  return (
-    <View style={styles.container}>
-      <View style={styles.header}>
-        <Text style={styles.title}>Все траты</Text>
-      </View>
-
-      {/* ФИКС ВЕБА: отключена виртуализация */}
-      <FlatList
-        data={transactions}
-        keyExtractor={(item) => item.id}
-        renderItem={renderTransaction}
-        contentContainerStyle={styles.listContent}
-        ListEmptyComponent={<Text style={styles.empty}>Пока нет трат</Text>}
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
-        }
-        disableVirtualization
-        initialNumToRender={transactions.length || 1}
-        removeClippedSubviews={false}
-      />
-
-      <ActionModal
-        visible={actionModal.visible}
-        title={actionModal.transaction?.description || ''}
-        onClose={() => setActionModal({ visible: false, transaction: null })}
-        onEdit={() => handleEdit(actionModal.transaction)}
-        onDelete={() => handleDelete(actionModal.transaction?.id)}
-      />
+  const exportCsv = async (all = false) => { try { await exportTransactions(all ? {} : params); } catch (e) { showToast('error', errorMessage(e)); } };
+  return <Page style={{ minHeight: 0 }}><Header title="Все траты" onBack={() => router.back()} action={<IconButton name="download-outline" label="Экспорт CSV" onPress={() => setModal('export')} />} />
+    <View style={[s.row, s.card, { paddingVertical: 0 }]}><Ionicons name="search" size={22} color={colors.textMuted} />
+      <TextInput value={search} onChangeText={setSearch} placeholder="Поиск по описанию" placeholderTextColor={colors.textMuted} style={[t.body, { flex: 1, minHeight: 52 }]} accessibilityLabel="Поиск по описанию" />
+      {search ? <IconButton name="close" label="Очистить поиск" onPress={() => setSearch('')} /> : null}
     </View>
-  );
+    <View style={[s.row, { marginBottom: 8 }]}>{[['categories','Категории'],['amount','Сумма'],['date','Дата']].map(([key,title]) => <Button key={key} title={title} onPress={() => { setError(''); setModal(key); }} secondary style={{ flex: 1 }} />)}</View>
+    <View style={[s.row, { flexWrap: 'wrap', marginBottom: 8 }]}>
+      {Object.entries(filters).filter(([, value]) => value != null && value !== '').map(([key, value]) => <Pressable key={key} onPress={() => change(key, null)} style={{ minHeight: 44, borderRadius: 22, padding: 10, backgroundColor: colors.lavenderSoft }}>
+        <Text style={t.caption}>{({ category_ids: 'Категории', min_amount: 'От', max_amount: 'До', date_from: 'С', date_to: 'По' })[key]} {Array.isArray(value) ? value.length : value} ×</Text>
+      </Pressable>)}
+      {(search || Object.keys(filters).length > 0) && <Pressable onPress={() => { setFilters({}); setSearch(''); setMinimum(''); setMaximum(''); }} style={{ minHeight: 44, justifyContent: 'center' }}><Text style={[t.caption, { color: colors.lavenderDark }]}>Сбросить всё</Text></Pressable>}
+    </View>
+    <Text style={[t.caption, { marginBottom: 8 }]}>Найдено расходов — {total} · Показано {rows.length}</Text><ErrorText message={error} />
+    <View style={{ flex: 1, flexBasis: 0, minHeight: 0, height: 0 }}>
+      {Platform.OS === 'web' ? (
+        <ScrollView style={{ flex: 1, minHeight: 0 }} contentContainerStyle={{ paddingBottom: 8 }}
+          keyboardShouldPersistTaps="handled" scrollEventThrottle={100}
+          onScroll={({ nativeEvent }) => {
+            const { contentOffset, contentSize, layoutMeasurement } = nativeEvent;
+            if (!error && rows.length < total && contentSize.height - contentOffset.y - layoutMeasurement.height < 160) load(false);
+          }}>
+          {rows.map((row) => <TransactionCard key={row.id} transaction={row} onConfirm={confirm}
+            onLongPress={(item) => { setSelected(item); setModal('actions'); }} />)}
+          {!busy && !rows.length && <View style={{ alignItems: 'center', padding: 30 }}><Ionicons name="search-outline" size={56} color={colors.textMuted} /><Text style={[t.body, { textAlign: 'center', marginTop: 16 }]}>Ничего не найдено, измените фильтры</Text></View>}
+        </ScrollView>
+      ) : (
+        <FlatList style={{ flex: 1, minHeight: 0 }} contentContainerStyle={{ paddingBottom: 8 }}
+          removeClippedSubviews={false} data={rows} keyExtractor={(row) => row.id} refreshing={busy} onRefresh={() => load()} onEndReachedThreshold={.4}
+          onEndReached={() => { if (!error && rows.length < total) load(false); }}
+          renderItem={({ item }) => <TransactionCard transaction={item} onConfirm={confirm} onLongPress={(row) => { setSelected(row); setModal('actions'); }} />}
+          ListEmptyComponent={!busy ? <View style={{ alignItems: 'center', padding: 30 }}><Ionicons name="search-outline" size={56} color={colors.textMuted} /><Text style={[t.body, { textAlign: 'center', marginTop: 16 }]}>Ничего не найдено, измените фильтры</Text></View> : null} />
+      )}
+    </View>
+    {busy ? <ActivityIndicator color={colors.lavenderDark} style={{ marginVertical: 8 }} /> : rows.length < total ?
+      <Button title="Загрузить ещё" secondary onPress={() => load(false)} style={{ marginVertical: 8, flexShrink: 0 }} /> : null}
+    <View style={[s.row, { justifyContent: 'space-between', paddingVertical: 16 }]}><Text style={t.body}>Итого по выборке</Text><Text style={t.amount}>{money(sum)}</Text></View>
+    <Sheet visible={modal === 'categories'} title="Категории" onClose={() => setModal('')} centered
+      bodyStyle={{ maxHeight: Math.max(0, Math.min(windowHeight * 0.55, windowHeight * 0.9 - 180)), flexShrink: 1, minHeight: 0 }}
+      footer={<Button title="Показать" onPress={() => setModal('')} />}>{categories.map((c) => {
+      const active = (filters.category_ids || []).includes(c.id);
+      return <Pressable key={c.id} onPress={() => change('category_ids', active ? filters.category_ids.filter((id) => id !== c.id) : [...(filters.category_ids || []), c.id])}
+        style={[s.row, { minHeight: 52 }]} accessibilityRole="checkbox" accessibilityState={{ checked: active }}>
+        <Ionicons name={active ? 'checkbox' : 'square-outline'} size={24} color={colors.lavenderDark} /><Ionicons name={c.icon || 'cube-outline'} size={20} color={c.color || colors.lavenderDark} /><Text style={[t.body, { flex: 1 }]}>{c.name}</Text>
+      </Pressable>;
+    })}</Sheet>
+    <Sheet visible={modal === 'amount'} title="Сумма" onClose={() => setModal('')} centered><Field label="От" value={minimum} onChangeText={setMinimum} keyboardType="decimal-pad" /><Field label="До" value={maximum} onChangeText={setMaximum} keyboardType="decimal-pad" /><ErrorText message={error} /><Button title="Показать" onPress={applyAmount} /></Sheet>
+    <Sheet visible={modal === 'date'} title="Период" onClose={() => setModal('')} centered>{[['week','Неделя'],['month','Месяц'],['year','Год']].map(([key,title]) => <Button key={key} title={title} secondary onPress={() => preset(key)} style={{ marginBottom: 8 }} />)}<Button title="Свой период" onPress={() => setModal('calendar')} /></Sheet>
+    <CalendarRange visible={modal === 'calendar'} onClose={() => setModal('')} initialFrom={filters.date_from} initialTo={filters.date_to} onApply={(date_from,date_to) => { setFilters((p) => ({ ...p, date_from, date_to })); setModal(''); }} />
+    <Sheet visible={modal === 'actions'} title={selected?.description || 'Расход'} onClose={() => setModal('')} centered><Button title="Редактировать" onPress={() => { setModal(''); router.push({ pathname: '/edit-expense', params: { id: selected.id } }); }} /><Button title="Удалить" danger onPress={() => setModal('delete')} style={{ marginTop: 12 }} /></Sheet>
+    <Confirm visible={modal === 'delete'} title="Удалить трату?" message={selected?.description || ''} onCancel={() => setModal('')} onConfirm={remove} confirmTitle="Удалить" />
+    <Sheet visible={modal === 'export'} title="Экспорт CSV" onClose={() => setModal('')} centered><Button title="Текущая выборка" onPress={() => exportCsv()} /><Button title="Вся история" onPress={() => exportCsv(true)} secondary style={{ marginTop: 12 }} /></Sheet>
+  </Page>;
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.bg },
-  header: { paddingHorizontal: 24, paddingVertical: 20 },
-  title: { ...t.h1 },
-  listContent: { paddingHorizontal: 24, paddingBottom: 100 },
-  empty: { ...t.body, color: colors.textMuted, textAlign: 'center', paddingVertical: 40 },
-});

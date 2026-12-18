@@ -13,7 +13,7 @@ export default function TabLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: colors.lavenderDeep,
+        tabBarActiveTintColor: colors.lavenderDark,
         tabBarInactiveTintColor: colors.textMuted,
         tabBarStyle: {
           backgroundColor: colors.surface,
@@ -26,7 +26,7 @@ export default function TabLayout() {
         },
         tabBarLabelStyle: {
           fontFamily: 'Ubuntu_500Medium',
-          fontSize: 10,
+          fontSize: 12,
           marginTop: 2,
           marginBottom: Platform.OS === 'android' ? 4 : 0,
         },

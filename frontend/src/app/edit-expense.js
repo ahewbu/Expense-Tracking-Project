@@ -1,140 +1,57 @@
-import { View, Text, TextInput, TouchableOpacity, ScrollView, Alert } from 'react-native';
-import { useLocalSearchParams, router, useFocusEffect } from 'expo-router';
-import { useState, useCallback } from 'react';
-import { updateTransaction, getCategories, createCategory } from '../api/transactions';
-import { confirmStyles as styles } from '../styles/confirmStyles';
-import CategoryButton from '../components/CategoryButton';
-
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import { getTransaction, getCategories, updateTransaction, errorMessage } from '../api/transactions';
+import { Page, Header, Button, Field, Sheet, ErrorText, s } from '../components/ui';
+import CalendarRange, { formatDay } from '../components/CalendarRange';
+import { showToast } from '../utils/toast';
+import { colors, text as t } from '../theme/theme';
 export default function EditExpenseScreen() {
-  const params = useLocalSearchParams();
-
-  const [amount, setAmount] = useState('');
-  const [category, setCategory] = useState('');
-  const [date, setDate] = useState('');
-  const [description, setDescription] = useState('');
-  const [categories, setCategories] = useState([]);
-  const [isSaving, setIsSaving] = useState(false);
-
-  // Загружаем данные транзакции и категории
-  useFocusEffect(
-    useCallback(() => {
-      // Загружаем категории
-      getCategories()
-        .then((data) => {
-          setCategories(data);
-          
-          // Устанавливаем текущую категорию
-          const currentCat = data.find((c) => c.id === params.category_id);
-          if (currentCat) setCategory(currentCat.name);
-        })
-        .catch((e) => console.error('Ошибка загрузки категорий:', e));
-
-      // Заполняем форму данными транзакции
-      setAmount(String(params.amount || ''));
-      setDescription(params.description || '');
-      setDate(params.transaction_date ? params.transaction_date.split('T')[0] : '');
-    }, [])
-  );
-
-  const validate = () => {
-    if (isNaN(amount) || parseFloat(amount) <= 0) {
-      Alert.alert('Ошибка', 'Сумма должна быть больше 0');
-      return false;
-    }
-    const today = new Date().toISOString().split('T')[0];
-    if (date > today) {
-      Alert.alert('Ошибка', 'Дата не может быть в будущем');
-      return false;
-    }
-    return true;
-  };
-
-  const handleSave = async () => {
-    if (!validate()) return;
-
-    setIsSaving(true);
+  const { id } = useLocalSearchParams();
+  const [row, setRow] = useState(null), [categories, setCategories] = useState([]);
+  const [amount, setAmount] = useState(''), [description, setDescription] = useState(''), [category, setCategory] = useState(''), [date, setDate] = useState('');
+  const [picker, setPicker] = useState(false), [calendar, setCalendar] = useState(false), [error, setError] = useState(''), [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    Promise.all([getTransaction(id), getCategories()]).then(([expense, list]) => {
+      if (!alive) return;
+      setRow(expense); setCategories(list); setAmount(String(expense.amount)); setDescription(expense.description || '');
+      setCategory(expense.category_id); setDate(formatDay(new Date(expense.transaction_date)));
+    }).catch((e) => setError(errorMessage(e)));
+    return () => { alive = false; };
+  }, [id]);
+  const save = async () => {
+    const value = amount.trim().replace(',', '.');
+    if (!/^\d+(\.\d{1,2})?$/.test(value) || Number(value) <= 0 || Number(value) > 1000000 || !category || !date) { setError('Проверьте сумму, категорию и дату'); return; }
+    setBusy(true); setError('');
     try {
-      // Находим или создаём категорию
-      let categoryUuid = categories.find((c) => c.name === category)?.id;
-      if (!categoryUuid) {
-        const newCat = await createCategory({ name: category, icon: '' });
-        categoryUuid = newCat.id;
+      const changedDate = new Date(row.transaction_date);
+      if (date !== formatDay(changedDate)) {
+        const [year, month, day] = date.split('-').map(Number);
+        changedDate.setFullYear(year, month - 1, day);
       }
-
-      // Обновляем транзакцию
-      await updateTransaction(params.id, {
-        amount: parseFloat(amount),
-        category_id: categoryUuid,
-        description: description,
-        transaction_date: date,
-        status: 'confirmed',
-      });
-
-      Alert.alert('Успех', 'Трата обновлена!');
-      router.back();
-    } catch (e) {
-      console.error('Ошибка сохранения:', e);
-      Alert.alert('Ошибка', 'Не удалось сохранить изменения');
-    } finally {
-      setIsSaving(false);
-    }
+      await updateTransaction(id, { amount: value, description, category_id: category, transaction_date: changedDate.toISOString() });
+      showToast('success', 'Трата обновлена'); router.back();
+    } catch (e) { setError(errorMessage(e)); }
+    finally { setBusy(false); }
   };
-
-  return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <Text style={styles.title}>Редактировать трату</Text>
-      <Text style={styles.subtitle}>Внесите изменения</Text>
-
-      <View style={styles.card}>
-        <Text style={styles.label}>Сумма (₽)</Text>
-        <TextInput
-          style={styles.input}
-          value={amount}
-          onChangeText={setAmount}
-          keyboardType="numeric"
-        />
-
-        <Text style={styles.label}>Категория</Text>
-        <View style={styles.categoriesRow}>
-          {categories.map((cat) => (
-            <CategoryButton
-              key={cat.id}
-              name={cat.name}
-              isActive={category === cat.name}
-              onPress={() => setCategory(cat.name)}
-            />
-          ))}
-        </View>
-
-        <Text style={styles.label}>Дата</Text>
-        <TextInput
-          style={styles.input}
-          value={date}
-          onChangeText={setDate}
-        />
-
-        <Text style={styles.label}>Описание</Text>
-        <TextInput
-          style={[styles.input, { minHeight: 60 }]}
-          value={description}
-          onChangeText={setDescription}
-          multiline
-        />
-      </View>
-
-      <TouchableOpacity
-        style={[styles.buttonConfirm, isSaving && styles.buttonDisabled]}
-        onPress={handleSave}
-        disabled={isSaving}
-      >
-        <Text style={styles.buttonConfirmText}>
-          {isSaving ? 'Сохранение...' : 'Сохранить изменения'}
-        </Text>
-      </TouchableOpacity>
-
-      <TouchableOpacity style={styles.buttonEdit} onPress={() => router.back()}>
-        <Text style={styles.buttonEditText}>Отмена</Text>
-      </TouchableOpacity>
-    </ScrollView>
-  );
+  if (!row) return <Page><Header title="Редактировать" onBack={() => router.back()} /><ActivityIndicator color={colors.lavenderDark} accessibilityLabel="Загрузка расхода" /><ErrorText message={error} /></Page>;
+  const chosen = categories.find((c) => c.id === category);
+  return <Page scroll><Header title="Редактировать" onBack={() => router.back()} />
+    <Field label="СУММА" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" maxLength={12} />
+    <Field label="ОПИСАНИЕ" value={description} onChangeText={setDescription} multiline maxLength={500} />
+    <Text style={[t.label, { marginBottom: 8 }]}>КАТЕГОРИЯ</Text>
+    <Pressable onPress={() => setPicker(true)} style={[s.card, s.row, { minHeight: 52 }]} accessibilityRole="button">
+      <Ionicons name={chosen?.icon || 'cube-outline'} size={22} color={chosen?.color || colors.lavenderDark} /><Text style={[t.body, { flex: 1 }]}>{chosen?.name || 'Выберите категорию'}</Text><Ionicons name="chevron-down" size={20} color={colors.textMuted} />
+    </Pressable>
+    <Text style={[t.label, { marginBottom: 8 }]}>ДАТА</Text><Button title={date || 'Выберите дату'} onPress={() => setCalendar(true)} secondary />
+    <ErrorText message={error} /><Button title="Сохранить" onPress={save} loading={busy} disabled={!row} style={{ marginTop: 20 }} />
+    <Sheet visible={picker} title="Категория" onClose={() => setPicker(false)} centered>
+      {categories.map((c) => <Pressable key={c.id} onPress={() => { setCategory(c.id); setPicker(false); }} style={[s.row, { minHeight: 52 }]}>
+        <Ionicons name={c.icon || 'cube-outline'} size={22} color={c.color || colors.lavenderDark} /><Text style={t.body}>{c.name}</Text>
+      </Pressable>)}
+    </Sheet>
+    <CalendarRange visible={calendar} initialFrom={date} single onClose={() => setCalendar(false)} onApply={(value) => { setDate(value); setCalendar(false); }} />
+  </Page>;
 }
