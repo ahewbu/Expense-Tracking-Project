@@ -1,205 +1,58 @@
-import axios from 'axios';
-import { API_BASE_URL } from './config';
-import { getToken } from './auth';
-import { showToast } from '../utils/toast';
-
-const api = axios.create({
-  baseURL: API_BASE_URL,
-  timeout: 30000,
-});
-
-api.interceptors.request.use(async (config) => {
-  const token = await getToken();
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
-  }
-  return config;
-});
-
-api.interceptors.response.use(
-  (response) => response,
-  (error) => {
-    const status = error.response?.status;
-    const url = error.config?.url || '';
-    const method = (error.config?.method || 'get').toLowerCase();
-    const isAuth = url.includes('/auth/');
-    const isLoginRequest = url.includes('/auth/login') || url.includes('/auth/register');
-    const isGetRead = method === 'get' && !isAuth; // фоновое чтение данных
-
-    // 401 — всегда критично (кроме самого логина/регистрации)
-    if (status === 401 && !isLoginRequest) {
-      showToast('info', 'Сессия истекла. Войдите заново.');
-    }
-    // 429 — всегда показываем (и для GET, и для мутаций)
-    if (status === 429) {
-      const retryAfter = error.response?.headers?.['retry-after'];
-      const seconds = retryAfter ? ` через ${retryAfter} сек` : '';
-      showToast('warning', `Слишком много попыток${seconds}. Подождите минуту.`);
-    }
-
-    // Для фоновых GET-чтений дальше молчим — экран сам покажет fallback
-    if (isGetRead) {
-      return Promise.reject(error);
-    }
-
-    // === Ниже — только для мутаций и auth-запросов ===
-    if (status === 413) showToast('error', 'Файл слишком большой (макс. 10 МБ).');
-    if (status === 502) showToast('warning', 'Сервер не успел обработать запрос. Попробуйте ещё раз.');
-    if (status === 422) {
-      const detail = error.response?.data?.detail;
-      const msg = Array.isArray(detail)
-        ? detail[0]?.msg || 'Проверьте заполнение полей'
-        : detail || 'Проверьте заполнение полей';
-      showToast('warning', msg);
-    }
-    if (!error.response) {
-      const isTimeout =
-        error.code === 'ECONNABORTED' ||
-        /timeout/i.test(error.message || '') ||
-        error.message?.includes('90000');
-      if (isTimeout) {
-        showToast('error', 'Сервер слишком долго не отвечает. Попробуйте ещё раз.');
-      } else {
-        showToast('error', 'Нет подключения к интернету. Проверьте сеть.');
-      }
-    }
-    return Promise.reject(error);
-  }
-);
-
-// === Транзакции ===
-export const createTransaction = async (text) => {
-  const response = await api.post('/api/v1/transactions/parse-and-save', { text });
-  return response.data;
+import { api, timezone } from './client';
+import { File, Paths } from 'expo-file-system';
+import * as Sharing from 'expo-sharing';
+import { Platform } from 'react-native';
+export { errorMessage } from './client';
+export const createTransaction = async (text, context = {}) => (
+  await api.post('/api/v1/transactions/parse-and-save', { text, timezone: timezone(), ...context })
+).data;
+export const getTransactionPage = async (params = {}, signal) => (
+  await api.get('/api/v1/transactions/', { params: { timezone: timezone(), ...params },
+    paramsSerializer: { indexes: null }, signal })
+).data;
+export const getTransactions = async () => (await getTransactionPage()).items;
+export const getCategories = async () => (await api.get('/api/v1/transactions/categories')).data;
+export const createCategory = async (data) => (await api.post('/api/v1/transactions/categories', data)).data;
+export const updateCategory = async (id, data) => (await api.patch('/api/v1/transactions/categories/' + id, data)).data;
+export const deleteCategory = async (id) => api.delete('/api/v1/transactions/categories/' + id);
+export const updateTransaction = async (id, data) => (await api.patch('/api/v1/transactions/' + id, data)).data;
+export const deleteTransaction = async (id) => api.delete('/api/v1/transactions/' + id);
+export const getTransaction = async (id) => (await api.get('/api/v1/transactions/item/' + id)).data;
+export const sendVoiceTransaction = async (uri, context = {}) => {
+  const body = new FormData();
+  if (Platform.OS === 'web') {
+    const blob = await (await fetch(uri)).blob();
+    body.append('file', new globalThis.File([blob], 'voice.m4a', { type: blob.type || 'audio/m4a' }));
+  } else body.append('file', { uri, name: 'voice.m4a', type: 'audio/m4a' });
+  Object.entries({ timezone: timezone(), ...context }).forEach(([key, value]) => body.append(key, value));
+  return (await api.post('/api/v1/transactions/voice', body, { timeout: 90000 })).data;
 };
-
-export const getTransactions = async () => {
-  const response = await api.get('/api/v1/transactions/');
-  // Бэк возвращает {items, total, skip, limit}
-  return response.data.items || response.data;
-};
-
-// ИСПРАВЛЕНО: без trailing slash — роут бэка /categories, редирект 307 ломался за прокси
-export const getCategories = async () => {
-  const response = await api.get('/api/v1/transactions/categories');
-  return response.data;
-};
-
-export const updateTransaction = async (id, data) => {
-  const response = await api.patch(`/api/v1/transactions/${id}`, data);
-  return response.data;
-};
-
-// ИСПРАВЛЕНО: без trailing slash
-export const createCategory = async (data) => {
-  const response = await api.post('/api/v1/transactions/categories', {
-    name: data.name,
-    icon: data.icon || '',
-    color: data.color || null,
-  });
-  return response.data;
-};
-
-export const updateCategory = async (id, data) => {
-  const response = await api.patch(`/api/v1/transactions/categories/${id}`, data);
-  return response.data;
-};
-
-export const deleteCategory = async (id) => {
-  const response = await api.delete(`/api/v1/transactions/categories/${id}`);
-  return response.data;
-};
-
-export const deleteTransaction = async (transactionId) => {
-  const response = await api.delete(`/api/v1/transactions/${transactionId}`);
-  return response.data;
-};
-
-// === Голосовой ввод ===
-export const sendVoiceTransaction = async (uri) => {
-  let payload;
-  if (uri.startsWith('http') || uri.startsWith('blob:')) {
-    const resp = await fetch(uri);
-    const blob = await resp.blob();
-    payload = new FormData();
-    payload.append('file', new File([blob], 'voice.m4a', { type: 'audio/m4a' }));
-  } else {
-    payload = new FormData();
-    payload.append('file', { uri, name: 'voice.m4a', type: 'audio/m4a' });
-  }
-
-  const doRequest = () =>
-    api.post('/api/v1/transactions/voice', payload, { timeout: 90000 });
-
-  try {
-    const response = await doRequest();
-    return response.data;
-  } catch (e) {
-    const retriable = e.response?.status === 502 || !e.response;
-    if (retriable) {
-      console.warn('🔁 Повтор голосового запроса после', e.response?.status || 'network error');
-      await new Promise((r) => setTimeout(r, 5000));
-      const response = await doRequest();
-      return response.data;
-    }
-    throw e;
-  }
-};
-
-// === Авторизация ===
 export const login = async (email, password) => {
-  const formData = new URLSearchParams();
-  formData.append('username', email);
-  formData.append('password', password);
-  const response = await api.post('/api/v1/auth/login', formData.toString(), {
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-  });
-  return response.data;
+  const form = 'username=' + encodeURIComponent(email) + '&password=' + encodeURIComponent(password);
+  return (await api.post('/api/v1/auth/login', form, { headers: { 'Content-Type': 'application/x-www-form-urlencoded' } })).data;
 };
-
-export const register = async (email, password, fullName) => {
-  const response = await api.post('/api/v1/auth/register', {
-    email,
-    password,
-    full_name: fullName,
-  });
-  return response.data;
-};
-
-// === Инсайты и аналитика ===
-export const getInsights = async (dateFrom, dateTo) => {
-  const response = await api.get('/api/v1/insights/', {
-    params: { date_from: dateFrom, date_to: dateTo },
-    timeout: 60000,
-  });
-  return response.data;
-};
-
-export const getStatsSummary = async (dateFrom, dateTo) => {
-  const response = await api.get('/api/v1/stats/summary', {
-    params: { date_from: dateFrom, date_to: dateTo },
-    timeout: 30000,
-  });
-  return response.data;
-};
-
-// === Хелперы контрактов ===
-export const normalizeTransactionResult = (raw) => {
-  if (!raw) return { transaction: null, categoryMatch: 'exact', suggestedNewCategory: null };
-  if (raw.transaction) {
-    return {
-      transaction: raw.transaction,
-      categoryMatch: raw.category_match || 'exact',
-      suggestedNewCategory: raw.suggested_new_category || null,
-    };
+export const register = async (email, password, full_name) => (await api.post('/api/v1/auth/register', { email, password, full_name })).data;
+export const updateProfile = async (data) => (await api.patch('/api/v1/auth/me', data, { keepSessionOn401: true })).data;
+export const logout = async () => api.post('/api/v1/auth/logout');
+export const getInsightsSnapshot = async (date_from, date_to) => (await api.get('/api/v1/insights/snapshot', { params: { date_from, date_to, timezone: timezone() } })).data;
+export const getInsights = async (date_from, date_to, refresh = false) => (await api.get('/api/v1/insights/', { params: { date_from, date_to, timezone: timezone(), refresh }, timeout: 60000 })).data;
+export const getStatsSummary = async (date_from, date_to, preset) => (await api.get('/api/v1/stats/summary', { params: { date_from, date_to, preset, timezone: timezone() } })).data;
+export const normalizeTransactionResult = (raw) => ({ transaction: raw?.transaction || raw,
+  categoryMatch: raw?.category_match || 'unknown', suggestedNewCategory: raw?.suggested_new_category || null });
+export const isFallbackTransaction = (transaction) => !!transaction?.description?.startsWith('[Сбой');
+export const exportTransactions = async (params = {}) => {
+  const response = await api.get('/api/v1/transactions/export', { params: { timezone: timezone(), ...params },
+    paramsSerializer: { indexes: null }, responseType: 'text' });
+  // Text response decoding can remove the server's UTF-8 BOM.
+  // Ensure exactly one BOM in both browser downloads and native exports.
+  const csvText = '\uFEFF' + response.data.replace(/^\uFEFF+/, '');
+  if (Platform.OS === 'web') {
+    const url = URL.createObjectURL(new Blob([csvText], { type: 'text/csv;charset=utf-8' }));
+    const anchor = document.createElement('a'); anchor.href = url; anchor.download = 'expenses.csv'; anchor.click(); URL.revokeObjectURL(url);
+  } else {
+    const file = new File(Paths.cache, 'expenses.csv');
+    file.create({ overwrite: true }); file.write(csvText);
+    try { await Sharing.shareAsync(file.uri, { mimeType: 'text/csv', dialogTitle: 'Сохранить расходы' }); }
+    finally { file.delete(); }
   }
-  return {
-    transaction: raw,
-    categoryMatch: raw.category_match || 'exact',
-    suggestedNewCategory: raw.suggested_new_category || null,
-  };
-};
-
-export const isFallbackTransaction = (transaction) => {
-  return !!transaction?.description?.startsWith('[Сбой');
 };
