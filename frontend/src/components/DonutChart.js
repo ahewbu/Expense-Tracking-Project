@@ -61,14 +61,16 @@ const createDonutPath = (data, total) => {
   return paths;
 };
 
-export default function DonutChart({ data, total, centerLabel, centerAmount, changePercent }) {
+export default function DonutChart({ data, total, centerLabel, centerAmount, changePercent = null }) {
   const paths = createDonutPath(data, total);
   
   return (
     <View style={styles.container}>
       <Svg width={CHART_SIZE} height={CHART_SIZE}>
         <G>
-          {paths.map((item, index) => (
+          {data.length === 1 && total > 0 ? <Circle cx={CHART_SIZE / 2} cy={CHART_SIZE / 2}
+            r={(CHART_SIZE / 2 + CENTER_RADIUS / 2) / 2} fill="none" stroke={data[0].color}
+            strokeWidth={CHART_SIZE / 2 - CENTER_RADIUS / 2} /> : paths.map((item, index) => (
             <Path
               key={index}
               d={item.path}
