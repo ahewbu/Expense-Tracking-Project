@@ -5,7 +5,7 @@
 
 const listeners = new Set();
 
-export const showToast = (type, message, duration = 4000) => {
+export const showToast = (type, message, duration = 3000) => {
   const payload = {
     id: Date.now() + Math.random(),
     type,    // 'success' | 'error' | 'warning' | 'info'

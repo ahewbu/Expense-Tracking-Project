@@ -14,17 +14,22 @@ export const colors = {
   // Текст
   text: '#2F2F2F',          // основной
   textSecondary: '#6B6B70', // вторичный
-  textMuted: '#9C9CA3',     // даты, метки
+  textMuted: '#6B6B70',     // читаемые даты и метки
 
   // Акценты палитры
   lavender: '#C6B4E9',
   lavenderDeep: '#A78BFA',
   lavenderSoft: '#EDE7F8',
+  lavenderDark: '#5E4BCB',
+  violet: '#8B5CF6',
+  overlay: 'rgba(24,18,40,0.42)',
   olive: '#D9E096',
   oliveDeep: '#A3B84A',
   oliveSoft: '#F3F5DE',
   sand: '#E8C9A0',          // pending
   terracotta: '#D4736A',    // ошибки/удаление
+  terracottaDark: '#A8433C', // читаемые ошибки и действия удаления
+  aiOverlay: 'rgba(24,10,65,0.68)',
   white: '#FFFFFF',
 };
 
