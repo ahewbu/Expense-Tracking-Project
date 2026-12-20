@@ -17,8 +17,8 @@ export async function enableNotifications(owner) {
   await disableNotifications(owner);
   const ids = [];
   try {
-    ids.push(await Notifications.scheduleNotificationAsync({ content: { title: 'Expense Tracker', body: 'Запишите сегодняшние расходы' }, trigger: { type: Notifications.SchedulableTriggerInputTypes.DAILY, hour: 21, minute: 0, channelId: 'reminders' } }));
-    ids.push(await Notifications.scheduleNotificationAsync({ content: { title: 'Expense Tracker', body: 'Посмотрите, как изменились расходы за неделю' }, trigger: { type: Notifications.SchedulableTriggerInputTypes.WEEKLY, weekday: 1, hour: 18, minute: 0, channelId: 'reminders' } }));
+    ids.push(await Notifications.scheduleNotificationAsync({ content: { title: 'Finly', body: 'Запишите сегодняшние расходы' }, trigger: { type: Notifications.SchedulableTriggerInputTypes.DAILY, hour: 21, minute: 0, channelId: 'reminders' } }));
+    ids.push(await Notifications.scheduleNotificationAsync({ content: { title: 'Finly', body: 'Посмотрите, как изменились расходы за неделю' }, trigger: { type: Notifications.SchedulableTriggerInputTypes.WEEKLY, weekday: 1, hour: 18, minute: 0, channelId: 'reminders' } }));
     await AsyncStorage.setItem(settingsKey(owner), JSON.stringify({ enabled: true, ids }));
   } catch (error) {
     await Promise.all(ids.map((id) => Notifications.cancelScheduledNotificationAsync(id)));
@@ -26,7 +26,7 @@ export async function enableNotifications(owner) {
   }
 }
 export async function testNotification() {
-  await Notifications.scheduleNotificationAsync({ content: { title: 'Expense Tracker', body: 'Уведомления включены' }, trigger: { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: 5 } });
+  await Notifications.scheduleNotificationAsync({ content: { title: 'Finly', body: 'Уведомления включены' }, trigger: { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: 5 } });
 }
 
 export async function restoreNotifications(owner) {

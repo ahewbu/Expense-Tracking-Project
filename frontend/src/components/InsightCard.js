@@ -8,9 +8,14 @@ import { colors, radii, text as t } from '../theme/theme';
 const ROTATION_MS = 6000;
 const FADE_MS = 250;
 
+// Склеиваем числа и валюту неразрывными пробелами, чтобы RN не переносил их по частям
+const fixNumbers = (str) => (str || '')
+  .replace(/(\d)[\s\u00A0\u202F\u2009](\d)/g, '$1\u00A0$2')
+  .replace(/(\d)[\s\u00A0\u202F\u2009](₽|руб.?|р.?)/gi, '$1\u00A0$2');
+
 // A new set of observations starts on the first page. Identical API responses
 // retain the current page and do not restart the rotation.
-export default function InsightCard({ patterns = [], fallbackText, status, onPress, loading = false }) {
+export default function InsightCard({ patterns = [], fallbackText, status, onPress, loading = false, compact = false }) {
   const items = Array.isArray(patterns)
     ? [...new Set(patterns.filter((item) => typeof item === 'string').map((item) => item.trim()).filter(Boolean))]
     : [];
@@ -21,10 +26,10 @@ export default function InsightCard({ patterns = [], fallbackText, status, onPre
         ? 'Рекомендации ИИ временно недоступны'
         : 'Начни добавлять траты — ИИ проанализирует их'));
   }
-  return <RotatingInsights key={JSON.stringify(items)} items={items} onPress={onPress} />;
+  return <RotatingInsights key={JSON.stringify(items)} items={items} onPress={onPress} compact={compact} />;
 }
 
-function RotatingInsights({ items, onPress }) {
+function RotatingInsights({ items, onPress, compact }) {
   const reduced = useReducedMotion();
   const [index, setIndex] = useState(0);
   const [revision, setRevision] = useState(0);
@@ -91,7 +96,7 @@ function RotatingInsights({ items, onPress }) {
   }, [opacity, reduced, stopTransition]);
 
   return (
-    <Orbs style={styles.card}>
+    <Orbs style={[styles.card, compact && styles.compact]} orbColors={[colors.lavender, colors.lavenderDeep, colors.violet]} orbOpacity={.15}>
       {/* Separate press targets: choosing a dot must not open the full analysis. */}
       <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel="Открыть AI-анализ" style={styles.open}>
         <View style={styles.header}>
@@ -120,15 +125,24 @@ function RotatingInsights({ items, onPress }) {
 }
 
 const styles = StyleSheet.create({
-  card: { borderRadius: radii.card, minHeight: 150, padding: 20, marginBottom: 20 },
-  open: { flexGrow: 1 },
+  card: {
+    borderRadius: radii.card,
+    paddingHorizontal: 14,
+    paddingTop: 10,
+    paddingBottom: 8,
+    minHeight: 167,
+    flexDirection: 'column',
+    justifyContent: 'space-between',
+  },
+  compact: { paddingTop: 15, paddingBottom: 4 },
+  open: { minHeight: 44 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 },
   label: { ...t.label, color: colors.white, fontSize: 11, letterSpacing: 1.6 },
   spacer: { flex: 1 },
-  message: { minHeight: 88, justifyContent: 'center' },
+  message: { justifyContent: 'center' },
   text: { ...t.body, color: colors.white },
-  dots: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', marginTop: 4 },
-  dotButton: { minWidth: 32, minHeight: 32, alignItems: 'center', justifyContent: 'center' },
+  dots: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center' },
+  dotButton: { minWidth: 36, minHeight: 28, alignItems: 'center', justifyContent: 'center' },
   dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.white, opacity: 0.45 },
   dotActive: { width: 20, opacity: 1 },
 });

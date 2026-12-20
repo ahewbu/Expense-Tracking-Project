@@ -1,8 +1,13 @@
 import { useEffect, useState } from 'react';
-import { View, Text, Pressable } from 'react-native';
-import { colors, text as t } from '../theme/theme';
+import { View, Text, Pressable, useWindowDimensions } from 'react-native';
+import { colors, radii, text as t } from '../theme/theme';
+
+// Обучающая подсказка БЕЗ затемнения экрана:
+// только обводка вокруг целевого элемента и окошко с описанием действия.
+// Остальной экран остаётся полностью видимым и интерактивным.
 export default function Coachmark({ target, container, message, onDismiss }) {
   const [rect, setRect] = useState(null);
+  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   useEffect(() => {
     const timer = setTimeout(() => {
       target?.current?.measureInWindow((x, y, width, height) => {
@@ -13,17 +18,38 @@ export default function Coachmark({ target, container, message, onDismiss }) {
   }, [target, message]);
   if (!rect || !message) return null;
   const { x, y, width, height } = rect;
-  return <View pointerEvents="box-none" style={{ position: 'absolute', inset: 0, zIndex: 50 }}>
-    <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: Math.max(0, y - 4), backgroundColor: colors.overlay }} />
-    <View pointerEvents="none" style={{ position: 'absolute', top: y + height + 4, bottom: 0, left: 0, right: 0, backgroundColor: colors.overlay }} />
-    <View pointerEvents="none" style={{ position: 'absolute', top: y - 4, height: height + 8, left: 0, width: Math.max(0, x - 4), backgroundColor: colors.overlay }} />
-    <View pointerEvents="none" style={{ position: 'absolute', top: y - 4, height: height + 8, left: x + width + 4, right: 0, backgroundColor: colors.overlay }} />
-    <View pointerEvents="none" style={{ position: 'absolute', left: x - 4, top: y - 4, width: width + 8, height: height + 8, borderWidth: 3, borderColor: colors.lavenderDark, borderRadius: 16 }} />
-    <Pressable accessibilityRole="button" accessibilityLabel="Закрыть подсказку" onPress={onDismiss}
-      style={{ position: 'absolute', top: Math.max(12, y - 130), left: 16, right: 16, padding: 16, borderRadius: 20, backgroundColor: colors.white,
-        borderWidth: 1, borderColor: colors.lavender, shadowColor: colors.text, shadowOpacity: .2, shadowRadius: 12, elevation: 8 }}>
-      <Text style={t.body}>{message}</Text><Text style={[t.caption, { color: colors.lavenderDark, marginTop: 8 }]}>Понятно</Text>
-      <View style={{ position: 'absolute', bottom: -10, left: Math.max(20, Math.min(x - 16 + width / 2, 260)), width: 20, height: 20, transform: [{ rotate: '45deg' }], backgroundColor: colors.white }} />
-    </Pressable>
-  </View>;
+  // Оценка высоты окошка для решения, ставить его под целью или над целью.
+  const TOOLTIP_HEIGHT = 132;
+  const placeBelow = y + height + 12 + TOOLTIP_HEIGHT < screenHeight - 8;
+  const tooltipTop = placeBelow ? y + height + 12 : Math.max(8, y - TOOLTIP_HEIGHT - 12);
+  const arrowLeft = Math.max(24, Math.min(x + width / 2 - 10, screenWidth - 56));
+  return (
+    <View pointerEvents="box-none" style={{ position: 'absolute', inset: 0, zIndex: 50 }}>
+      {/* Обводка целевого элемента — без тёмных масок */}
+      <View pointerEvents="none" style={{
+        position: 'absolute', left: x - 4, top: y - 4, width: width + 8, height: height + 8,
+        borderWidth: 3, borderColor: colors.lavenderDark, borderRadius: radii.button,
+        shadowColor: colors.lavenderDark, shadowOpacity: .35, shadowRadius: 10, elevation: 6,
+      }} />
+      {/* Окошко с описанием действия; тап по нему закрывает шаг */}
+      <Pressable accessibilityRole="button" accessibilityLabel="Закрыть подсказку" onPress={onDismiss}
+        style={{
+          position: 'absolute', top: tooltipTop, left: 16, right: 16, padding: 16,
+          borderRadius: radii.card, backgroundColor: colors.white,
+          borderWidth: 1, borderColor: colors.lavender,
+          shadowColor: colors.text, shadowOpacity: .2, shadowRadius: 12, elevation: 8,
+        }}>
+        <Text style={t.body}>{message}</Text>
+        <Text style={[t.caption, { color: colors.lavenderDark, marginTop: 8 }]}>Понятно</Text>
+        {/* Стрелка от окошка к целевому элементу */}
+        <View style={{
+          position: 'absolute', left: arrowLeft, width: 20, height: 20,
+          transform: [{ rotate: '45deg' }], backgroundColor: colors.white,
+          ...(placeBelow
+            ? { top: -10, borderLeftWidth: 1, borderTopWidth: 1, borderLeftColor: colors.lavender, borderTopColor: colors.lavender }
+            : { bottom: -10, borderRightWidth: 1, borderBottomWidth: 1, borderRightColor: colors.lavender, borderBottomColor: colors.lavender }),
+        }} />
+      </Pressable>
+    </View>
+  );
 }

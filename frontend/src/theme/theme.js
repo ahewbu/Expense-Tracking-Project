@@ -29,12 +29,12 @@ export const colors = {
   sand: '#E8C9A0',          // pending
   terracotta: '#D4736A',    // ошибки/удаление
   terracottaDark: '#A8433C', // читаемые ошибки и действия удаления
-  aiOverlay: 'rgba(24,10,65,0.68)',
+  aiOverlay: 'transparent',
   white: '#FFFFFF',
 };
 
 export const gradients = {
-  ai: ['#C6B4E9', '#A78BFA', '#8B5CF6'],      // AI-инсайты
+  ai: ['#895ae6', '#4b3297', '#320181'],      // AI-инсайты
   accent: ['#C6B4E9', '#A78BFA'],             // кнопки, FAB
   success: ['#D9E096', '#A3B84A'],             // позитив
   pending: ['#E8C9A0', '#D9A05B'],             // ожидает

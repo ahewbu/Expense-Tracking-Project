@@ -83,7 +83,7 @@ export default function ProfileScreen() {
       </>}<ErrorText message={error} /><Button title="Сохранить" onPress={save} loading={busy} />
     </Sheet>
     <Sheet visible={modal === 'about'} title="О приложении" onClose={() => setModal('')} centered>
-      <Text style={t.h2}>Expense Tracker</Text><Text style={[t.body, { marginVertical: 16 }]}>Версия {Constants.expoConfig?.version || Constants.nativeAppVersion}</Text>
+      <Text style={t.h2}>Finly</Text><Text style={[t.body, { marginVertical: 16 }]}>Версия {Constants.expoConfig?.version || Constants.nativeAppVersion}</Text>
       <Text style={t.body}>Учёт расходов голосом и текстом, категории и аналитика с ИИ.</Text><Text style={[t.body, { marginTop: 16 }]}>Команда «Геленджик 2007»</Text>
     </Sheet>
     <Confirm visible={modal === 'logout'} title="Выйти из аккаунта?" onCancel={() => !busy && setModal('')} onConfirm={signOut} loading={busy} confirmTitle="Выйти"

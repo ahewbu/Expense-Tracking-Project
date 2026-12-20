@@ -3,33 +3,46 @@ import { AccessibilityInfo, Animated, Modal, KeyboardAvoidingView, Platform, Scr
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, radii, text as t } from '../theme/theme';
-export const money = (value) => Number(value || 0).toLocaleString('ru-RU', { minimumFractionDigits: 0, maximumFractionDigits: 2 }) + ' ₽';
+
+export const money = (value) => {
+  const formatted = Number(value || 0).toLocaleString('ru-RU', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+  const cleaned = formatted.replace(/[\s\u00A0\u202F\u2009\u2008\u2007\u2006\u2005\u2004\u2003\u2002\u2001\u2000\uFEFF]/g, '\u00A0');
+  return cleaned + '\u00A0₽';
+};
+
 export function useReducedMotion() {
   const [reduced, setReduced] = useState(true);
   useEffect(() => { AccessibilityInfo.isReduceMotionEnabled().then(setReduced); const event = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduced); return () => event.remove(); }, []);
   return reduced;
 }
-export function Button({ title, onPress, loading, disabled, secondary, danger, style }) {
+
+// style — влияет на обёртку (ширина, внешние отступы),
+// buttonStyle — влияет на сам прямоугольник кнопки (высота, внутренние отступы, радиус).
+export function Button({ title, onPress, loading, disabled, secondary, danger, style, buttonStyle }) {
   const scale = useRef(new Animated.Value(1)).current;
   const reduced = useReducedMotion();
   const animate = (value) => Animated.timing(scale, { toValue: value, duration: reduced ? 0 : 100, useNativeDriver: Platform.OS !== 'web' }).start();
   return <Animated.View style={[{ transform: [{ scale }] }, style]}><Pressable accessibilityRole="button" accessibilityLabel={title}
     disabled={disabled || loading} onPress={onPress} onPressIn={() => animate(.95)} onPressOut={() => animate(1)}
-    style={[s.button, secondary && s.secondary, danger && { backgroundColor: colors.terracottaDark }, (disabled || loading) && { opacity: .5 }]}>
+    style={[s.button, secondary && s.secondary, danger && { backgroundColor: colors.terracottaDark }, (disabled || loading) && { opacity: .5 }, buttonStyle]}>
     {loading ? <ActivityIndicator color={secondary ? colors.lavenderDark : colors.white} /> : <Text style={{ ...t.body, fontFamily: 'Ubuntu_500Medium', color: secondary ? colors.lavenderDark : colors.white }}>{title}</Text>}
   </Pressable></Animated.View>;
 }
+
 export function IconButton({ name, label, onPress, color = colors.lavenderDark }) {
   return <Pressable onPress={onPress} accessibilityLabel={label} accessibilityRole="button" style={s.iconButton}><Ionicons name={name} size={24} color={color} /></Pressable>;
 }
+
 export function Header({ title, onBack, action }) {
   return <View style={s.header}>{onBack && <IconButton name="arrow-back" label="Назад" onPress={onBack} />}<Text style={[t.h2, { flex: 1 }]}>{title}</Text>{action}</View>;
 }
+
 export function Page({ children, scroll = false, style }) {
   const Wrapper = scroll ? ScrollView : View;
   return <SafeAreaView style={s.page} edges={['top', 'left', 'right']}><Wrapper style={{ flex: 1 }} contentContainerStyle={scroll ? { paddingBottom: 24 } : undefined}>
     <View style={[s.content, style]}>{children}</View></Wrapper></SafeAreaView>;
 }
+
 export function Field({ label, style, secureTextEntry, ...props }) {
   const [visible, setVisible] = useState(false);
   return <View style={[{ marginBottom: 12 }, style]}>{label ? <Text style={[t.label, { marginBottom: 8 }]}>{label}</Text> : null}
@@ -38,7 +51,9 @@ export function Field({ label, style, secureTextEntry, ...props }) {
       {secureTextEntry && <View style={s.eye}><IconButton name={visible ? 'eye-off-outline' : 'eye-outline'} label={visible ? 'Скрыть пароль' : 'Показать пароль'} onPress={() => setVisible(!visible)} /></View>}
     </View></View>;
 }
+
 export function ErrorText({ message }) { return message ? <Text accessibilityRole="alert" style={[t.body, { color: colors.terracottaDark, marginVertical: 8 }]}>{message}</Text> : null; }
+
 export function Sheet({ visible, onClose, title, children, centered = false, dismissible = true }) {
   const progress = useRef(new Animated.Value(0)).current;
   const reduced = useReducedMotion();
@@ -56,11 +71,13 @@ export function Sheet({ visible, onClose, title, children, centered = false, dis
     </KeyboardAvoidingView>
   </Modal>;
 }
+
 export function Confirm({ visible, title, message, onCancel, onConfirm, loading, confirmTitle = 'Подтвердить' }) {
   return <Sheet visible={visible} title={title} onClose={onCancel} centered><Text style={[t.body, { marginBottom: 24 }]}>{message}</Text>
     <Button title={confirmTitle} onPress={onConfirm} loading={loading} danger /><Button title="Отмена" onPress={onCancel} secondary style={{ marginTop: 8 }} />
   </Sheet>;
 }
+
 export const s = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.bg }, content: { flex: 1, paddingHorizontal: 16, width: '100%', maxWidth: 800, alignSelf: 'center' },
   header: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 64, marginBottom: 8 },

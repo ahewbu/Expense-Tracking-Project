@@ -8,28 +8,66 @@ import { login, register, errorMessage } from '../api/transactions';
 import { saveToken } from '../api/auth';
 import { showToast } from '../utils/toast';
 import { colors, gradients, text as t } from '../theme/theme';
+
+// ─── ЛИМИТ ПОПЫТОК ВХОДА ───────────────────────────────────────────
+// Максимум подряд неудачных попыток входа до блокировки.
+const MAX_LOGIN_ATTEMPTS = 5;
+// Длительность блокировки, секунд.
+const BLOCK_SECONDS = 60;
+// Текст тоста, текста под формой и причины блокировки.
+const RATE_MESSAGE = 'Слишком много попыток, вы заблокированы на минуту, попробуйте позже.';
+// ───────────────────────────────────────────────────────────────────
+
 export const passwordChecks = (password) => [password.length >= 8 && new TextEncoder().encode(password).length <= 72,
   /[A-Z]/.test(password) && /[a-z]/.test(password), /\d/.test(password), /[^A-Za-z0-9]/.test(password)];
+
+// Достаём читаемое сообщение сервера даже при нестандартной форме ответа.
+const extractMessage = (e) => {
+  const detail = e?.response?.data?.detail;
+  if (typeof detail === 'string' && detail.trim()) return detail;
+  if (detail && typeof detail.message === 'string' && detail.message.trim()) return detail.message;
+  return errorMessage(e);
+};
+
 export default function AuthForm({ registration = false }) {
   const [email, setEmail] = useState(''), [name, setName] = useState(''), [password, setPassword] = useState(''), [confirmation, setConfirmation] = useState('');
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [retry, setRetry] = useState(0);
+  const [attempts, setAttempts] = useState(0);
   const checks = passwordChecks(password), strength = checks.filter(Boolean).length;
   useEffect(() => { if (!retry) return; const timer = setTimeout(() => setRetry(retry - 1), 1000); return () => clearTimeout(timer); }, [retry]);
   const submit = async () => {
     if (busy || retry) return;
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) || !password) { setError('Проверьте email и пароль'); return; }
+    if (!/^[^\s@]+@[^\s@]+.[^\s@]+$/.test(email.trim()) || !password) { setError('Проверьте email и пароль'); return; }
     if (registration && (!name.trim() || !checks.every(Boolean) || password !== confirmation)) {
       setError(password !== confirmation ? 'Пароли не совпадают' : 'Проверьте имя и требования к паролю'); return;
     }
     setBusy(true); setError('');
     try {
       if (registration) { await register(email.trim(), password, name.trim()); showToast('success', 'Регистрация успешна'); router.replace('/login'); }
-      else { const result = await login(email.trim(), password); await saveToken(result.access_token); router.replace('/(tabs)'); }
+      else {
+        const result = await login(email.trim(), password);
+        setAttempts(0);
+        await saveToken(result.access_token);
+        router.replace('/(tabs)');
+      }
     } catch (e) {
-      let message = errorMessage(e);
-      if (registration && e.response?.status === 400) message = 'На эту почту уже зарегистрирован аккаунт';
-      if (e.response?.status === 429) { message = 'Слишком много попыток'; setRetry(Number(e.response.headers?.['retry-after']) || 60); }
-      setError(message); showToast('error', message);
+      let message = extractMessage(e);
+      const status = e?.response?.status;
+      if (registration && status === 400) message = 'На эту почту уже зарегистрирован аккаунт';
+      if (!registration) {
+        // Считаем ЛЮБУЮ неудачу входа: 401/403, серверный 429,
+        // и даже случаи, когда обёртка login потеряла статус ответа.
+        const next = attempts + 1;
+        if (status === 429 || next >= MAX_LOGIN_ATTEMPTS || !message) {
+          message = RATE_MESSAGE;
+          setAttempts(0);
+          setRetry(Number(e?.response?.headers?.['retry-after']) || BLOCK_SECONDS);
+        } else {
+          setAttempts(next);
+        }
+      }
+      setError(message || RATE_MESSAGE);
+      showToast('error', message || RATE_MESSAGE);
     } finally { setBusy(false); }
   };
   return <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
