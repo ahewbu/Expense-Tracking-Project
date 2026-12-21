@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { FlatList, Pressable, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { resolveCategoryIcon } from '../../theme/categoryIcon';
 import { getCategories, createCategory, updateCategory, deleteCategory, errorMessage } from '../../api/transactions';
 import { Page, Header, Field, Button, Sheet, Confirm, ErrorText, s } from '../../components/ui';
 import CategoryPicker from '../../components/CategoryPicker';
@@ -13,7 +14,7 @@ export default function CategoriesScreen() {
   const [error, setError] = useState(''), [busy, setBusy] = useState(false);
   const load = async () => { try { setRows(await getCategories()); setError(''); } catch (e) { setError(errorMessage(e)); } };
   useFocusEffect(useCallback(() => { load(); }, []));
-  const open = (category) => { setSelected(category); setName(category?.name || ''); setIcon(category?.icon || 'cube-outline'); setColor(category?.color || colors.lavenderDark); setError(''); setModal('edit'); };
+  const open = (category) => { setSelected(category); setName(category?.name || ''); setIcon(resolveCategoryIcon(category?.icon)); setColor(category?.color || colors.lavenderDark); setError(''); setModal('edit'); };
   const save = async () => {
     if (!name.trim()) { setError('Введите название'); return; }
     setBusy(true);
@@ -34,7 +35,7 @@ export default function CategoriesScreen() {
     <FlatList data={rows} keyExtractor={(c) => c.id} onRefresh={load} refreshing={busy} contentContainerStyle={{ paddingBottom: 16 }}
       renderItem={({ item }) => <Pressable onLongPress={() => { setSelected(item); setModal('actions'); }} accessibilityLabel={item.name + ', расходов ' + item.transactions_count} style={[s.card, s.row, { minHeight: 68 }]}>
         <View style={{ width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: (item.color || colors.lavenderDark) + '22' }}>
-          <Ionicons name={item.icon || 'cube-outline'} color={item.color || colors.lavenderDark} size={22} />
+          <Ionicons name={resolveCategoryIcon(item.icon)} color={item.color || colors.lavenderDark} size={22} />
         </View><Text style={[t.body, { flex: 1 }]}>{item.name}</Text><Text style={t.caption}>{item.transactions_count || 0}</Text>
       </Pressable>} />
     <Button title="Создать категорию" onPress={() => open(null)} style={{ marginBottom: 16 }} />

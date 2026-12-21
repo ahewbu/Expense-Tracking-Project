@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { resolveCategoryIcon } from '../theme/categoryIcon';
 import { getTransaction, getCategories, updateTransaction, errorMessage } from '../api/transactions';
 import { Page, Header, Button, Field, Sheet, ErrorText, s } from '../components/ui';
 import CalendarRange, { formatDay } from '../components/CalendarRange';
@@ -43,13 +44,13 @@ export default function EditExpenseScreen() {
     <Field label="ОПИСАНИЕ" value={description} onChangeText={setDescription} multiline maxLength={500} />
     <Text style={[t.label, { marginBottom: 8 }]}>КАТЕГОРИЯ</Text>
     <Pressable onPress={() => setPicker(true)} style={[s.card, s.row, { minHeight: 52 }]} accessibilityRole="button">
-      <Ionicons name={chosen?.icon || 'cube-outline'} size={22} color={chosen?.color || colors.lavenderDark} /><Text style={[t.body, { flex: 1 }]}>{chosen?.name || 'Выберите категорию'}</Text><Ionicons name="chevron-down" size={20} color={colors.textMuted} />
+      <Ionicons name={resolveCategoryIcon(chosen?.icon)} size={22} color={chosen?.color || colors.lavenderDark} /><Text style={[t.body, { flex: 1 }]}>{chosen?.name || 'Выберите категорию'}</Text><Ionicons name="chevron-down" size={20} color={colors.textMuted} />
     </Pressable>
     <Text style={[t.label, { marginBottom: 8 }]}>ДАТА</Text><Button title={date || 'Выберите дату'} onPress={() => setCalendar(true)} secondary />
     <ErrorText message={error} /><Button title="Сохранить" onPress={save} loading={busy} disabled={!row} style={{ marginTop: 20 }} />
     <Sheet visible={picker} title="Категория" onClose={() => setPicker(false)} centered>
       {categories.map((c) => <Pressable key={c.id} onPress={() => { setCategory(c.id); setPicker(false); }} style={[s.row, { minHeight: 52 }]}>
-        <Ionicons name={c.icon || 'cube-outline'} size={22} color={c.color || colors.lavenderDark} /><Text style={t.body}>{c.name}</Text>
+        <Ionicons name={resolveCategoryIcon(c.icon)} size={22} color={c.color || colors.lavenderDark} /><Text style={t.body}>{c.name}</Text>
       </Pressable>)}
     </Sheet>
     <CalendarRange visible={calendar} initialFrom={date} single onClose={() => setCalendar(false)} onApply={(value) => { setDate(value); setCalendar(false); }} />

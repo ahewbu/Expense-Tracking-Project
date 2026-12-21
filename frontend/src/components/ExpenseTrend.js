@@ -45,7 +45,10 @@ const barPath = (x, y, w, h, r) => {
   return `M ${x},${y + h} L ${x},${y + rr} Q ${x},${y} ${x + rr},${y} L ${x + w - rr},${y} Q ${x + w},${y} ${x + w},${y + rr} L ${x + w},${y + h} Z`;
 };
 
-export default function ExpenseTrend({ series = [] }) {
+const monthShort = ['Янв', 'Фев', 'Мар', 'Апр', 'Май', 'Июн', 'Июл', 'Авг', 'Сен', 'Окт', 'Ноя', 'Дек'];
+const monthLabel = new Intl.DateTimeFormat('ru-RU', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+
+export default function ExpenseTrend({ series = [], monthly = false }) {
   const { width } = useWindowDimensions();
   const [selected, setSelected] = useState(null);
   if (!series.length) return <Text style={[t.caption, { textAlign: 'center', paddingVertical: 24 }]}>Нет расходов за выбранный период</Text>;
@@ -55,7 +58,9 @@ export default function ExpenseTrend({ series = [] }) {
   const baseline = top + innerH;
   const max = niceMax(Math.max(1, ...series.map((p) => p.total)));
   const maxIndex = series.reduce((best, p, i, arr) => (p.total > arr[best].total ? i : best), 0);
-  const activeIndex = selected == null ? maxIndex : selected;
+  const selectedIndex = series.findIndex((point) => point.date === selected);
+  const activeIndex = selectedIndex < 0 ? maxIndex : selectedIndex;
+  const pointLabel = (date) => monthly ? monthLabel.format(new Date(date + 'T00:00:00Z')) : dayLabel(date);
   const slot = innerW / series.length;
   const barW = Math.min(BAR_MAX_WIDTH, slot * 0.6);
   const points = series.map((p, i) => ({
@@ -66,7 +71,7 @@ export default function ExpenseTrend({ series = [] }) {
   const area = line ? `${line} L ${points.at(-1).x.toFixed(1)},${baseline} L ${points[0].x.toFixed(1)},${baseline} Z` : '';
   const xStep = Math.max(1, Math.ceil(series.length / MAX_X_LABELS));
   const grid = Array.from({ length: GRID_LINES + 1 }, (_, i) => (max / GRID_LINES) * i);
-  const chipW = 84, chipH = 36;
+  const chipW = monthly ? 122 : 84, chipH = 36;
   const chipX = clamp(points[activeIndex].x - chipW / 2, 2, w - chipW - 2);
   const chipY = Math.max(2, points[activeIndex].y - chipH - 10);
   return (
@@ -108,12 +113,12 @@ export default function ExpenseTrend({ series = [] }) {
           {series.map((p, i) => (i % xStep === 0 || i === series.length - 1) && (
             <SvgText key={'x' + p.date} x={points[i].x} y={h - 6} textAnchor="middle" fontSize={11}
               fill={i === activeIndex ? colors.lavenderDark : colors.textMuted}
-              fontWeight={i === activeIndex ? '700' : '400'}>{dayLabel(p.date)}</SvgText>
+              fontWeight={i === activeIndex ? '700' : '400'}>{monthly ? monthShort[Number(p.date.slice(5, 7)) - 1] : dayLabel(p.date)}</SvgText>
           ))}
           {/* Чип с датой и суммой выбранного дня */}
           <G pointerEvents="none">
             <Rect x={chipX} y={chipY} width={chipW} height={chipH} rx={10} fill={colors.lavenderDark} />
-            <SvgText x={chipX + chipW / 2} y={chipY + 14} textAnchor="middle" fontSize={10} fill={colors.white} opacity=".8">{dayLabel(series[activeIndex].date)}</SvgText>
+            <SvgText x={chipX + chipW / 2} y={chipY + 14} textAnchor="middle" fontSize={10} fill={colors.white} opacity=".8">{pointLabel(series[activeIndex].date)}</SvgText>
             <SvgText x={chipX + chipW / 2} y={chipY + 28} textAnchor="middle" fontSize={12} fill={colors.white} fontWeight="700">{money(series[activeIndex].total)}</SvgText>
           </G>
           {/* Невидимые зоны нажатия: тап по столбцу/точке показывает его день и сумму */}
@@ -122,8 +127,8 @@ export default function ExpenseTrend({ series = [] }) {
               x={CHART_TYPE === 'bars' ? left + slot * i : points[i].x - slot / 2}
               y={top} width={slot} height={innerH} fill="transparent"
               accessibilityRole="button"
-              accessibilityLabel={`${dayLabel(p.date)}: ${money(p.total)}`}
-              onPress={() => setSelected(selected === i ? null : i)} />
+              accessibilityLabel={`${pointLabel(p.date)}: ${money(p.total)}`}
+              onPress={() => setSelected(selected === p.date ? null : p.date)} />
           ))}
         </Svg>
       </ScrollView>

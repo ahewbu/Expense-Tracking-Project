@@ -74,3 +74,21 @@ test('failed analysis does not invent zero expenses and offers retry', async () 
   await fireEvent.press(ui.getByLabelText('Повторить загрузку'));
   expect(retry).toHaveBeenCalledTimes(1);
 });
+
+test('only rejected credentials count towards the five-attempt login limit', async () => {
+  const ui = await renderReady(<AuthForm />);
+  await fireEvent.changeText(ui.getByLabelText('Email'), 'user@example.org');
+  await fireEvent.changeText(ui.getByLabelText('Пароль'), 'Strong!123');
+
+  api.login.mockRejectedValue(new Error('Нет подключения'));
+  for (let attempt = 0; attempt < 5; attempt++) {
+    await fireEvent.press(ui.getByLabelText('Войти'));
+  }
+  expect(ui.getByLabelText('Войти')).toBeTruthy();
+
+  api.login.mockRejectedValue(Object.assign(new Error('Неверные данные'), { response: { status: 401 } }));
+  for (let attempt = 0; attempt < 5; attempt++) {
+    await fireEvent.press(ui.getByLabelText('Войти'));
+  }
+  expect(ui.getByLabelText('Попробуйте через 60 с')).toBeTruthy();
+});

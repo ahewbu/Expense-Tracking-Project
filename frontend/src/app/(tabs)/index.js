@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Animated, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Animated, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
@@ -20,9 +20,7 @@ import { useOffline } from '../../components/OfflineProvider';
 import { Image } from 'expo-image';
 
 // ─── НАСТРОЙКИ КНОПКИ «ВВЕСТИ ТЕКСТОМ» ─────────────────────────────
-// Ширина кнопки: проценты от ширины экрана ('68%') или px (280).
 const TEXT_BUTTON_WIDTH = '48%';
-// Высота прямоугольника кнопки, px. Меняй только здесь — теперь работает.
 const TEXT_BUTTON_HEIGHT = 40;
 // ───────────────────────────────────────────────────────────────────
 
@@ -32,14 +30,24 @@ export default function HomeScreen() {
   const [loadingHistory, setLoadingHistory] = useState(true);
   const [insightError, setInsightError] = useState('');
   const [adding, setAdding] = useState(false), [analysis, setAnalysis] = useState(false), [selected, setSelected] = useState(null), [deleting, setDeleting] = useState(false);
-  const [showQueue, setShowQueue] = useState(false);
+  const [showOfflineSheet, setShowOfflineSheet] = useState(false);
   const [historyHeight, setHistoryHeight] = useState(0);
   const [training, setTraining] = useState(4);
+  const [hiddenTip, setHiddenTip] = useState(false);
+  useEffect(() => { setHiddenTip(false); }, [training]);
   const generation = useRef(0), profileGeneration = useRef(0), targetMic = useRef(null), targetCheck = useRef(null), targetCard = useRef(null), container = useRef(null);
   const hasFocused = useRef(false);
   const welcome = useRef(new Animated.Value(0)).current;
   const reduced = useReducedMotion();
   const offline = useOffline();
+  const queueTitle = !offline.online ? 'Нет подключения' : 'Траты в очереди';
+  const queueStatus = !offline.online
+    ? 'Траты сохраняются на телефоне. Мы попробуем отправить их, когда появится интернет.'
+    : offline.busy
+      ? 'Отправляем сохранённые траты…'
+      : offline.rows.length
+        ? 'Эти траты ещё не отправлены. Можно повторить синхронизацию.'
+        : 'В очереди нет трат.';
   const wasOnline = useRef(offline.online);
   const { height, fontScale } = useWindowDimensions();
   const tight = height < 700 || fontScale > 1.25;
@@ -82,7 +90,7 @@ export default function HomeScreen() {
         setRows([]);
         setUser(null);
         setAnalysis(false);
-        setShowQueue(false);
+        setShowOfflineSheet(false);
         getToken().then((token) => {
           if (token && generation.current === sessionRequest) refreshHome();
         }).catch(() => {});
@@ -106,9 +114,6 @@ export default function HomeScreen() {
     setAnalysis(true);
     loader.current.generate(false);
   };
-  // Онбординг привязан к аккаунту: ключ 'onboarding-' + user.id.
-  // Нет записи → первый заход под аккаунтом → старт с шага 0.
-  // Есть запись (1…4) → шаги не показываются вовсе.
   useEffect(() => {
     let alive = true;
     if (user?.id) AsyncStorage.getItem('onboarding-' + user.id).then((value) => { if (alive) setTraining(value ? Number(value) : 0); });
@@ -155,6 +160,14 @@ export default function HomeScreen() {
           </Text>
         </Animated.View>
       </View>
+      {(!offline.online || offline.busy || offline.rows.length > 0) && (
+        <Pressable onPress={() => setShowOfflineSheet(true)} style={styles.queueButton}
+          accessibilityRole="button" accessibilityLabel={offline.online && offline.busy ? 'Синхронизация трат' : queueTitle}>
+          {offline.online && offline.busy
+            ? <ActivityIndicator size="small" color={colors.lavenderDark} />
+            : <Ionicons name="alert-circle-outline" size={24} color={offline.online ? '#9A4D12' : '#9A6812'} />}
+        </Pressable>
+      )}
     </View>
     <InsightCard compact={tight} status={insights?.ai_status} patterns={insights?.patterns} loading={loadingAI}
       fallbackText={insightError ? 'Анализ временно недоступен. Нажмите, чтобы повторить загрузку' : undefined} onPress={openAnalysis} />
@@ -177,19 +190,28 @@ export default function HomeScreen() {
       </View>
     </View>
     <View style={styles.actions}>
-      {offline.rows.length > 0 && <Pressable style={styles.queueButton} accessibilityRole="button" onPress={() => setShowQueue(true)}>
-        <Text style={styles.retry} numberOfLines={1}>Траты в очереди · {offline.rows.length}</Text>
-      </Pressable>}
       <VoiceRecordButton buttonRef={targetMic} onStart={() => training === 0 && progress(1)} />
       <Button title="Ввести текстом" onPress={() => { setAdding(true); if (training === 0) progress(1); }}
         style={{ width: TEXT_BUTTON_WIDTH }}
         buttonStyle={{ height: TEXT_BUTTON_HEIGHT, minHeight: TEXT_BUTTON_HEIGHT, paddingVertical: 0 }} />
     </View>
-    <Sheet visible={showQueue} title="Траты в очереди" onClose={() => setShowQueue(false)} centered>
-      {offline.rows.map((row) => <View key={row.client_operation_id} style={styles.queueRow}>
-        <Text style={t.body}>{row.kind === 'voice' ? 'Голосовой расход' : row.text}</Text>
-        <Text style={t.caption}>{row.error || 'Ожидает распознавания и синхронизации'}</Text>
-      </View>)}
+    <Sheet visible={showOfflineSheet} title={queueTitle} onClose={() => setShowOfflineSheet(false)} centered>
+      <Text style={[t.body, { marginBottom: 16 }]}>{queueStatus}</Text>
+      {offline.rows.length > 0 && (
+        <>
+          <Text style={[t.h2, { marginBottom: 12, fontSize: 16 }]}>Траты в очереди — {offline.rows.length}</Text>
+          {offline.rows.map((row) => <View key={row.client_operation_id} style={styles.queueRow}>
+            <Text style={t.body}>{row.kind === 'voice' ? 'Голосовой расход' : row.text}</Text>
+            <Text style={t.caption}>{row.error || 'Ожидает синхронизации'}</Text>
+          </View>)}
+        </>
+      )}
+      {offline.online && offline.rows.length > 0 && !offline.busy && (
+        <Button title="Повторить синхронизацию" onPress={async () => {
+          try { await offline.retry(); }
+          catch (failure) { showToast('error', errorMessage(failure)); }
+        }} style={{ marginTop: 16 }} />
+      )}
     </Sheet>
     <AddExpenseModal visible={adding} onClose={() => setAdding(false)} />
     <InsightsModal visible={analysis} data={insights} loading={loadingAI} error={insightError} onRetry={() => loader.current.generate(true)} onClose={() => setAnalysis(false)} />
@@ -198,9 +220,7 @@ export default function HomeScreen() {
       <Button title="Удалить" danger onPress={() => setDeleting(true)} style={{ marginTop: 12 }} />
     </Sheet>
     <Confirm visible={deleting} title="Удалить трату?" message={selected?.description || ''} onCancel={() => setDeleting(false)} onConfirm={remove} confirmTitle="Удалить" />
-    {Boolean(message) && <Coachmark target={training === 0 ? targetMic : training === 2 ? targetCheck : targetCard}
-      container={container} message={message}
-      onDismiss={() => progress(training === 0 ? 1 : training === 2 ? 3 : 4)} />}
+    {Boolean(message) && !hiddenTip && <Coachmark target={training === 0 ? targetMic : training === 2 ? targetCheck : targetCard} container={container} message={message} onDismiss={() => training === 2 ? setHiddenTip(true) : progress(training === 0 ? 1 : 4)} />}
   </View></Page>;
 }
 
@@ -217,6 +237,6 @@ const styles = StyleSheet.create({
   historyMessage: { ...t.caption, alignSelf: 'stretch', textAlign: 'center', alignItems: 'center', justifyContent: 'center', padding: 6, minHeight: 44 },
   retry: { ...t.caption, color: colors.lavenderDark },
   actions: { alignItems: 'center', gap: 6, marginTop: 'auto' },
-  queueButton: { minHeight: 44, justifyContent: 'center' },
+  queueButton: { minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' },
   queueRow: { backgroundColor: colors.sand + '33', borderRadius: radii.card, padding: 12, marginBottom: 8 },
 });

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, ScrollView, Platform, Text, TextInput, Pressable, View, ActivityIndicator, useWindowDimensions } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { resolveCategoryIcon } from '../../theme/categoryIcon';
 import { getTransactionPage, getCategories, updateTransaction, deleteTransaction, exportTransactions, errorMessage } from '../../api/transactions';
 import { Page, Header, IconButton, Button, Field, Sheet, Confirm, ErrorText, money, s } from '../../components/ui';
 import CalendarRange, { formatDay } from '../../components/CalendarRange';
@@ -158,7 +159,7 @@ export default function TransactionsScreen() {
         const active = (filters.category_ids || []).includes(c.id);
         return <Pressable key={c.id} onPress={() => change('category_ids', active ? filters.category_ids.filter((id) => id !== c.id) : [...(filters.category_ids || []), c.id])}
           style={[s.row, { minHeight: 52 }]} accessibilityRole="checkbox" accessibilityState={{ checked: active }}>
-          <Ionicons name={active ? 'checkbox' : 'square-outline'} size={24} color={colors.lavenderDark} /><Ionicons name={c.icon || 'cube-outline'} size={20} color={c.color || colors.lavenderDark} /><Text style={[t.body, { flex: 1 }]}>{c.name}</Text>
+          <Ionicons name={active ? 'checkbox' : 'square-outline'} size={24} color={colors.lavenderDark} /><Ionicons name={resolveCategoryIcon(c.icon)} size={20} color={c.color || colors.lavenderDark} /><Text style={[t.body, { flex: 1 }]}>{c.name}</Text>
         </Pressable>;
       })}</Sheet>
     <Sheet visible={modal === 'amount'} title="Сумма" onClose={() => setModal('')} centered><Field label="От" value={minimum} onChangeText={setMinimum} keyboardType="decimal-pad" /><Field label="До" value={maximum} onChangeText={setMaximum} keyboardType="decimal-pad" /><ErrorText message={error} /><Button title="Показать" onPress={applyAmount} /></Sheet>

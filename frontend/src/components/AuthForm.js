@@ -54,14 +54,13 @@ export default function AuthForm({ registration = false }) {
       let message = extractMessage(e);
       const status = e?.response?.status;
       if (registration && status === 400) message = 'На эту почту уже зарегистрирован аккаунт';
-      if (!registration) {
-        // Считаем ЛЮБУЮ неудачу входа: 401/403, серверный 429,
-        // и даже случаи, когда обёртка login потеряла статус ответа.
+      if (!registration && (status === 401 || status === 429)) {
         const next = attempts + 1;
-        if (status === 429 || next >= MAX_LOGIN_ATTEMPTS || !message) {
+        if (status === 429 || next >= MAX_LOGIN_ATTEMPTS) {
           message = RATE_MESSAGE;
           setAttempts(0);
-          setRetry(Number(e?.response?.headers?.['retry-after']) || BLOCK_SECONDS);
+          const retryAfter = Number(e.response?.headers?.['retry-after']);
+          setRetry(Number.isFinite(retryAfter) && retryAfter > 0 ? Math.ceil(retryAfter) : BLOCK_SECONDS);
         } else {
           setAttempts(next);
         }

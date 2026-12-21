@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 import { ScrollView, Text, Pressable, View, ActivityIndicator } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { resolveCategoryIcon } from '../../theme/categoryIcon';
 import { getStatsSummary, errorMessage } from '../../api/transactions';
 import { subscribeChanges } from '../../utils/events';
 import { Page, Header, Button, ErrorText, money, s } from '../../components/ui';
@@ -26,7 +27,12 @@ export default function AnalyticsScreen() {
         preset === 'custom' ? range.to : undefined,
         preset,
       );
-      if (id === generation.current) { setData(result); setActiveCategory(null); }
+      if (id === generation.current) {
+        const { from_date, to_date } = result.period;
+        const days = (Date.parse(to_date) - Date.parse(from_date)) / 86400000;
+        setData({ ...result, monthly: preset === 'year' || preset === 'all' || days > 93 });
+        setActiveCategory(null);
+      }
     } catch (e) { if (id === generation.current) setError(errorMessage(e)); }
     finally { if (id === generation.current) setBusy(false); }
   }, [preset, range]);
@@ -59,7 +65,7 @@ export default function AnalyticsScreen() {
         </View>}
         {total === 0 && <Text style={[t.body, { textAlign: 'center', marginVertical: 16 }]}>Нет подтверждённых расходов за этот период</Text>}
         {categories.map((category) => <View key={category.category_id || 'other'} style={{ marginTop: 16 }}>
-          <View style={s.row}><Ionicons name={category.icon || 'cube-outline'} color={category.color || colors.lavenderDark} size={22} />
+          <View style={s.row}><Ionicons name={resolveCategoryIcon(category.icon)} color={category.color || colors.lavenderDark} size={22} />
             <Text style={[t.body, { flex: 1 }]}>{category.category_name}</Text><Text style={t.caption}>{category.percentage.toFixed(1)}%</Text><Text style={t.amount}>{money(category.total)}</Text>
           </View>
           <View style={{ marginTop: 8, height: 4, borderRadius: 4, backgroundColor: colors.surfaceMuted }}><View style={{ width: Math.min(100, category.percentage) + '%', height: 4, backgroundColor: category.color || colors.lavenderDark, borderRadius: 4 }} /></View>
@@ -68,7 +74,8 @@ export default function AnalyticsScreen() {
       <View style={s.card}>
         <Text style={[t.h2, { marginBottom: 4 }]}>Динамика расходов</Text>
         <Text style={[t.caption, { marginBottom: 16 }]}>По дням за выбранный период</Text>
-        <ExpenseTrend series={data.series || []} />
+        <ExpenseTrend key={data.period.from_date + data.period.to_date + data.monthly}
+          series={data.series || []} monthly={data.monthly} />
       </View>
       <View style={[s.card, { backgroundColor: colors.oliveSoft }]}>
         <Text style={[t.body, { color: colors.oliveDeep }]}>Средний расход за день</Text>

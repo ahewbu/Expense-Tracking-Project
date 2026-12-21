@@ -1,12 +1,13 @@
 import { View, Pressable, Text } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { resolveCategoryIcon } from '../theme/categoryIcon';
 import { colors, text as t } from '../theme/theme';
 export const ICONS = ['cart','fast-food','car','home','wifi','medkit','shield-checkmark','game-controller','shirt','sparkles','laptop','hammer','school','airplane','bicycle','gift','happy','paw','card','cube-outline','cafe','restaurant','bus','train','fitness','musical-notes','film','book','briefcase','heart','star','flash','leaf','water','pizza'];
 export const PALETTE = ['#10B981','#F59E0B','#3B82F6','#8B5CF6','#06B6D4','#EF4444','#EC4899','#F97316','#64748B','#14B8A6','#84CC16','#DDA0DD','#E17055','#FDCB6E','#55EFC4','#00B894','#E84393','#FAB1A0','#FF7675','#6C5CE7'];
 export default function CategoryPicker({ icon, color, onIcon, onColor }) {
   return <View>
     <View style={{ alignSelf: 'center', width: 80, height: 80, backgroundColor: color + '22', borderRadius: 20, alignItems: 'center', justifyContent: 'center', marginBottom: 16 }}>
-      <Ionicons name={icon} color={color} size={36} />
+      <Ionicons name={resolveCategoryIcon(icon)} color={color} size={36} />
     </View>
     <Text style={t.label}>Иконка</Text>
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginVertical: 12 }}>

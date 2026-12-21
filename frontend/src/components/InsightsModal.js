@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Platform, Modal, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { resolveCategoryIcon } from '../theme/categoryIcon';
 import { Button, IconButton, money, useReducedMotion } from './ui';
 import Orbs from './Orbs';
 import { colors, text as t } from '../theme/theme';
@@ -107,7 +108,7 @@ export default function InsightsModal({ visible, onClose, data, loading = false,
                 </View>
                 <Text style={[t.h2, white, { marginBottom: 16 }]}>Топ категорий</Text>
                 {(data?.top_categories || []).map((category) => <View key={category.name} style={panel}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Ionicons name={category.icon || 'cube-outline'} size={22} color={colors.white} />
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Ionicons name={resolveCategoryIcon(category.icon)} size={22} color={colors.white} />
                     <Text style={[t.body, white, { flex: 1 }]}>{category.name}</Text><Text style={[t.body, white]}>{Number(category.percentage || 0).toFixed(1)}%</Text></View>
                   <Text style={[t.amount, white, { marginVertical: 8 }]}>{money(category.total)}</Text>
                   <View style={{ height: 5, borderRadius: 5, backgroundColor: 'rgba(255,255,255,.2)' }}><View style={{ width: Math.max(0, Math.min(100, Number(category.percentage) || 0)) + '%', height: 5, borderRadius: 5, backgroundColor: category.color || colors.olive }} /></View>

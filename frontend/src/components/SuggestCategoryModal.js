@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { View, Text, Pressable } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { resolveCategoryIcon } from '../theme/categoryIcon';
 import { Sheet, Button, Field, ErrorText, s } from './ui';
 import CategoryPicker from './CategoryPicker';
 import { getCategories, createCategory, updateTransaction, errorMessage } from '../api/transactions';
@@ -105,7 +106,7 @@ export default function SuggestCategoryModal({ visible, transaction, suggestedNa
       <Button title="Создать" onPress={() => setStep(2)} disabled={!canCreate || busy || !transaction?.id}/>
       {existingCategories.length > 0 ? <Text style={[t.caption, { textAlign: 'center', margin: 16 }]}>или выберите</Text> : null}
       {existingCategories.map((c) => <Pressable key={c.id} disabled={busy} onPress={() => link(c)} style={[s.row, { minHeight: 48, paddingVertical: 8 }]}>
-        <Ionicons name={c.icon || 'cube-outline'} color={c.color || colors.lavenderDark} size={22} /><Text style={t.body}>{c.name}</Text>
+        <Ionicons name={resolveCategoryIcon(c.icon)} color={c.color || colors.lavenderDark} size={22} /><Text style={t.body}>{c.name}</Text>
       </Pressable>)}
       <Button title="Оставить в «Прочее»" onPress={onFinish} disabled={busy} secondary />
     </View> : <View>

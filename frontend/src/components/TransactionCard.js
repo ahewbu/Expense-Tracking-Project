@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Animated, Pressable, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
+import { resolveCategoryIcon } from '../theme/categoryIcon';
 import { colors, gradients, text as t } from '../theme/theme';
 import { formatTransactionDate } from '../utils/date';
 import { money, useReducedMotion } from './ui';
@@ -31,7 +32,7 @@ export default function TransactionCard({ transaction: row, onConfirm, onLongPre
   if (!row) return null;
   const pending = row.status === 'pending';
   const color = /^#[0-9a-f]{6}$/i.test(row.category_color || '') ? row.category_color : colors.lavenderDark;
-  const icon = /^[a-z][a-z0-9-]*$/.test(row.category_icon || '') ? row.category_icon : 'cube-outline';
+  const icon = resolveCategoryIcon(row.category_icon);
   const padV = compactHeight ? 5 : (cardPadding === undefined ? 12 : cardPadding);
   const padH = compactHeight ? 5 : 12;
   const badge = compactHeight ? 44 : (cardIcon === undefined ? 44 : cardIcon);

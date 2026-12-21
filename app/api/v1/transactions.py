@@ -291,7 +291,7 @@ async def delete_category(
     if transactions_count > 0:
         other_category = db.query(Category).filter(Category.name == "Прочее", Category.user_id == current_user.id).first()
         if not other_category:
-            other_category = Category(name="Прочее", user_id=current_user.id, icon="📦", color="#F7DC6F")
+            other_category = Category(name="Прочее", user_id=current_user.id, icon="cube-outline", color="#F7DC6F")
             db.add(other_category)
             db.flush()
         db.query(Transaction).filter(Transaction.category_id == category_id, Transaction.user_id == current_user.id).update({Transaction.category_id: other_category.id})

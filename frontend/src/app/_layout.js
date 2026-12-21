@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { Stack, router, useSegments, useRootNavigationState } from 'expo-router';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import { useFonts } from 'expo-font';
 import { Ubuntu_400Regular, Ubuntu_500Medium, Ubuntu_700Bold } from '@expo-google-fonts/ubuntu';
 import { getToken, getMe, getCachedProfile, removeToken } from '../api/auth';
@@ -17,6 +18,7 @@ export default function RootLayout() {
   const segments = useSegments();
   const navigation = useRootNavigationState();
   const [fontsLoaded] = useFonts({ Ubuntu_400Regular, Ubuntu_500Medium, Ubuntu_700Bold });
+  const [iconsLoaded, iconsError] = useFonts(Ionicons.font);
   useEffect(() => {
     let alive = true;
     const restore = async () => {
@@ -47,7 +49,7 @@ export default function RootLayout() {
     if (session && publicPage) router.replace('/(tabs)');
   }, [ready, session, segments, navigation?.key]);
   return <SafeAreaProvider><ToastProvider>
-    {!fontsLoaded || !ready ? <View style={{ flex: 1, backgroundColor: colors.bg, justifyContent: 'center' }}><ActivityIndicator color={colors.lavenderDark} accessibilityLabel="Загрузка приложения" /></View>
+    {!fontsLoaded || (!iconsLoaded && !iconsError) || !ready ? <View style={{ flex: 1, backgroundColor: colors.bg, justifyContent: 'center' }}><ActivityIndicator color={colors.lavenderDark} accessibilityLabel="Загрузка приложения" /></View>
       : <OfflineProvider><Stack key={session?.id || 'guest'} screenOptions={{ headerShown: false, animation: reduced ? 'none' : 'slide_from_right', animationDuration: reduced ? 0 : 300 }}>
         <Stack.Protected guard={!session}><Stack.Screen name="login" /><Stack.Screen name="register" /></Stack.Protected>
         <Stack.Protected guard={!!session}>
