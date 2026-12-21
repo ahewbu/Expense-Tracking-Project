@@ -33,7 +33,7 @@
         "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
       ],
       "package": "ru.gelendzhik.expensetracker",
-      "versionCode": 3
+      "versionCode": 4
     },
     "web": {
       "output": "static",
