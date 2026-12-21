@@ -15,7 +15,7 @@ const fixNumbers = (str) => (str || '')
 
 // A new set of observations starts on the first page. Identical API responses
 // retain the current page and do not restart the rotation.
-export default function InsightCard({ patterns = [], fallbackText, status, onPress, loading = false, compact = false }) {
+export default function InsightCard({ patterns = [], fallbackText, status, onPress, loading = false, height, maxLines = 4 }) {
   const items = Array.isArray(patterns)
     ? [...new Set(patterns.filter((item) => typeof item === 'string').map((item) => item.trim()).filter(Boolean))]
     : [];
@@ -26,10 +26,10 @@ export default function InsightCard({ patterns = [], fallbackText, status, onPre
         ? 'Рекомендации ИИ временно недоступны'
         : 'Начни добавлять траты — ИИ проанализирует их'));
   }
-  return <RotatingInsights key={JSON.stringify(items)} items={items} onPress={onPress} compact={compact} />;
+  return <RotatingInsights key={JSON.stringify(items)} items={items} onPress={onPress} height={height} maxLines={maxLines} />;
 }
 
-function RotatingInsights({ items, onPress, compact }) {
+function RotatingInsights({ items, onPress, height, maxLines }) {
   const reduced = useReducedMotion();
   const [index, setIndex] = useState(0);
   const [revision, setRevision] = useState(0);
@@ -96,7 +96,7 @@ function RotatingInsights({ items, onPress, compact }) {
   }, [opacity, reduced, stopTransition]);
 
   return (
-    <Orbs style={[styles.card, compact && styles.compact]} orbColors={[colors.lavender, colors.lavenderDeep, colors.violet]} orbOpacity={.15}>
+    <Orbs style={[styles.card, { height }]} orbColors={[colors.lavender, colors.lavenderDeep, colors.violet]} orbOpacity={.15}>
       {/* Separate press targets: choosing a dot must not open the full analysis. */}
       <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel="Открыть AI-анализ" style={styles.open}>
         <View style={styles.header}>
@@ -106,7 +106,7 @@ function RotatingInsights({ items, onPress, compact }) {
           <Ionicons name="chevron-forward" size={20} color={colors.white} />
         </View>
         <Animated.View style={[styles.message, { opacity }]}>
-          <Text style={styles.text}>{items[index]}</Text>
+          <Text style={styles.text} numberOfLines={Math.min(maxLines, 4)}>{items[index]}</Text>
         </Animated.View>
       </Pressable>
       {count > 1 && (
@@ -130,17 +130,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingTop: 10,
     paddingBottom: 8,
-    minHeight: 167,
     flexDirection: 'column',
     justifyContent: 'space-between',
   },
-  compact: { paddingTop: 15, paddingBottom: 4 },
   open: { minHeight: 44 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 },
-  label: { ...t.label, color: colors.white, fontSize: 11, letterSpacing: 1.6 },
+  label: { ...t.label, color: colors.white, fontSize: 11, lineHeight: 15, includeFontPadding: false, letterSpacing: 1.6 },
   spacer: { flex: 1 },
   message: { justifyContent: 'center' },
-  text: { ...t.body, color: colors.white },
+  text: { ...t.body, color: colors.white, includeFontPadding: false },
   dots: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center' },
   dotButton: { minWidth: 36, minHeight: 28, alignItems: 'center', justifyContent: 'center' },
   dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.white, opacity: 0.45 },

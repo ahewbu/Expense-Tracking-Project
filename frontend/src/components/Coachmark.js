@@ -5,24 +5,29 @@ import { colors, radii, text as t } from '../theme/theme';
 // Обучающая подсказка БЕЗ затемнения экрана:
 // только обводка вокруг целевого элемента и окошко с описанием действия.
 // Остальной экран остаётся полностью видимым и интерактивным.
-export default function Coachmark({ target, container, message, onDismiss }) {
+export default function Coachmark({ target, container, message, onDismiss, layoutHeight }) {
   const [rect, setRect] = useState(null);
-  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
+  const { width: screenWidth, height: screenHeight, fontScale } = useWindowDimensions();
   useEffect(() => {
+    let active = true;
     const timer = setTimeout(() => {
       target?.current?.measureInWindow((x, y, width, height) => {
-        container?.current?.measureInWindow((cx, cy) => setRect({ x: x - cx, y: y - cy, width, height }));
+        container?.current?.measureInWindow((cx, cy, containerWidth, containerHeight) => {
+          if (active && width > 0 && height > 0 && containerHeight > 0) {
+            setRect({ x: x - cx, y: y - cy, width, height, containerWidth, containerHeight });
+          }
+        });
       });
     }, 150);
-    return () => clearTimeout(timer);
-  }, [target, message]);
+    return () => { active = false; clearTimeout(timer); };
+  }, [target, container, message, layoutHeight, screenWidth, screenHeight, fontScale]);
   if (!rect || !message) return null;
-  const { x, y, width, height } = rect;
+  const { x, y, width, height, containerWidth, containerHeight } = rect;
   // Оценка высоты окошка для решения, ставить его под целью или над целью.
-  const TOOLTIP_HEIGHT = 132;
-  const placeBelow = y + height + 12 + TOOLTIP_HEIGHT < screenHeight - 8;
-  const tooltipTop = placeBelow ? y + height + 12 : Math.max(8, y - TOOLTIP_HEIGHT - 12);
-  const arrowLeft = Math.max(24, Math.min(x + width / 2 - 10, screenWidth - 56));
+  const tooltipHeight = Math.ceil(132 * Math.max(1, fontScale));
+  const placeBelow = y + height + 12 + tooltipHeight < containerHeight - 8;
+  const tooltipTop = placeBelow ? y + height + 12 : Math.max(8, y - tooltipHeight - 12);
+  const arrowLeft = Math.max(24, Math.min(x + width / 2 - 26, containerWidth - 56));
   return (
     <View pointerEvents="box-none" style={{ position: 'absolute', inset: 0, zIndex: 50 }}>
       {/* Обводка целевого элемента — без тёмных масок */}

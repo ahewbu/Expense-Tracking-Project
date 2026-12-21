@@ -24,6 +24,10 @@ const TEXT_BUTTON_WIDTH = '48%';
 const TEXT_BUTTON_HEIGHT = 40;
 // ───────────────────────────────────────────────────────────────────
 
+const CARD_GAP = 10;
+const HISTORY_BOTTOM_PADDING = 4;
+const MAX_RECENT_EXPENSES = 3;
+
 export default function HomeScreen() {
   const [user, setUser] = useState(null), [rows, setRows] = useState([]), [insights, setInsights] = useState(null);
   const [loadingAI, setLoadingAI] = useState(false), [error, setError] = useState('');
@@ -31,8 +35,9 @@ export default function HomeScreen() {
   const [insightError, setInsightError] = useState('');
   const [adding, setAdding] = useState(false), [analysis, setAnalysis] = useState(false), [selected, setSelected] = useState(null), [deleting, setDeleting] = useState(false);
   const [showOfflineSheet, setShowOfflineSheet] = useState(false);
-  const [historyHeight, setHistoryHeight] = useState(0);
-  const [training, setTraining] = useState(4);
+  const [cardsHeight, setCardsHeight] = useState(0);
+  const [onboarding, setOnboarding] = useState(null);
+  const training = onboarding?.userId === user?.id ? onboarding?.step : null;
   const [hiddenTip, setHiddenTip] = useState(false);
   useEffect(() => { setHiddenTip(false); }, [training]);
   const generation = useRef(0), profileGeneration = useRef(0), targetMic = useRef(null), targetCheck = useRef(null), targetCard = useRef(null), container = useRef(null);
@@ -49,9 +54,24 @@ export default function HomeScreen() {
         ? 'Эти траты ещё не отправлены. Можно повторить синхронизацию.'
         : 'В очереди нет трат.';
   const wasOnline = useRef(offline.online);
-  const { height, fontScale } = useWindowDimensions();
-  const tight = height < 700 || fontScale > 1.25;
-  const rowHeight = Math.ceil(10 + Math.max(48, 42 * fontScale));
+  const { fontScale } = useWindowDimensions();
+  const recentCount = Math.min(MAX_RECENT_EXPENSES, rows.length);
+  const minRowHeight = Math.ceil(10 + Math.max(48, 42 * fontScale));
+  const historyHeaderHeight = Math.max(44, Math.ceil(t.body.lineHeight * fontScale)) + HISTORY_BOTTOM_PADDING;
+  const availableHeight = Math.floor(cardsHeight) - CARD_GAP - historyHeaderHeight;
+  const insightLineHeight = Math.ceil(t.body.lineHeight * fontScale);
+  // Card padding, title gap, page dots and the minimum height of the title.
+  const insightChrome = 56 + Math.max(20, Math.ceil(15 * fontScale));
+  const historyContentHeight = Math.max(44, recentCount * minRowHeight);
+  const roomForLines = Math.floor((availableHeight - historyContentHeight - insightChrome) / insightLineHeight);
+  const insightLines = cardsHeight ? Math.min(4, Math.max(1, roomForLines)) : 2;
+  const insightBaseHeight = insightChrome + insightLines * insightLineHeight;
+  const spareHeight = Math.max(0, availableHeight - insightBaseHeight - historyContentHeight);
+  const insightPadding = insightLines === 4 ? Math.min(12, Math.floor(spareHeight / 4)) : 0;
+  const insightHeight = insightBaseHeight + insightPadding;
+  const rowGrowth = recentCount ? Math.min(12, Math.floor((spareHeight - insightPadding) / recentCount)) : 0;
+  const rowHeight = minRowHeight + rowGrowth;
+  const visibleCount = Math.max(0, Math.floor((availableHeight - insightHeight) / rowHeight));
   const loader = useRef(null);
   if (!loader.current) loader.current = createInsightsLoader({
     fetchSnapshot: () => getInsightsSnapshot(),
@@ -69,7 +89,7 @@ export default function HomeScreen() {
       }).catch(() => {});
     }
     try {
-      const page = await getTransactionPage({ limit: 3 });
+      const page = await getTransactionPage({ limit: MAX_RECENT_EXPENSES });
       if (current === generation.current) setRows(page.items);
     } catch (failure) {
       if (current === generation.current) setError(errorMessage(failure));
@@ -89,6 +109,7 @@ export default function HomeScreen() {
         loader.current.reset();
         setRows([]);
         setUser(null);
+        setOnboarding(null);
         setAnalysis(false);
         setShowOfflineSheet(false);
         getToken().then((token) => {
@@ -115,28 +136,43 @@ export default function HomeScreen() {
     loader.current.generate(false);
   };
   useEffect(() => {
+    const userId = user?.id;
+    if (!userId) return;
     let alive = true;
-    if (user?.id) AsyncStorage.getItem('onboarding-' + user.id).then((value) => { if (alive) setTraining(value ? Number(value) : 0); });
+    const startOnboarding = async () => {
+      const key = 'onboarding-' + userId;
+      const previousVisit = await AsyncStorage.getItem(key);
+      if (!alive || previousVisit !== null) return;
+      // Mark the visit immediately. The steps stay active only for this visit.
+      await AsyncStorage.setItem(key, '4');
+      if (alive) setOnboarding({ userId, step: 0 });
+    };
+    startOnboarding().catch(() => {});
     return () => { alive = false; };
   }, [user?.id]);
-  const progress = async (value) => {
-    setTraining(value);
-    if (user?.id) await AsyncStorage.setItem('onboarding-' + user.id, String(value));
-  };
-  useEffect(() => { if (training <= 1 && rows.some((r) => r.status === 'pending')) progress(2); }, [rows, training]);
+
+  const progress = useCallback((step) => {
+    setOnboarding((current) => current?.userId === user?.id && current?.step < step
+      ? { ...current, step }
+      : current);
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (training === 1 && rows.some((row) => row.status === 'pending')) progress(2);
+  }, [rows, training, progress]);
   useEffect(() => {
     const animation = Animated.timing(welcome, { toValue: 1, duration: reduced ? 0 : 600, useNativeDriver: Platform.OS !== 'web' });
     animation.start(); return () => animation.stop();
   }, [reduced]);
   const confirm = async (row) => {
-    try { await updateTransaction(row.id, { status: 'confirmed' }); showToast('success', 'Трата подтверждена'); if (training === 2) await progress(3); }
+    try { await updateTransaction(row.id, { status: 'confirmed' }); showToast('success', 'Трата подтверждена'); if (training === 2) progress(3); }
     catch (e) { showToast('error', errorMessage(e)); }
   };
   const remove = async () => {
     try { await deleteTransaction(selected.id); setSelected(null); setDeleting(false); showToast('success', 'Трата удалена'); }
     catch (e) { showToast('error', errorMessage(e)); }
   };
-  const visibleRows = rows.slice(0, Math.min(3, Math.floor(historyHeight / rowHeight)));
+  const visibleRows = rows.slice(0, Math.min(recentCount, visibleCount));
   const pendingIndex = visibleRows.findIndex((r) => r.status === 'pending');
   const message = training === 0 ? 'Запиши первую трату, например — Кофе 300 рублей' :
     training === 2 ? 'Подтверди трату двойным тапом по галочке' :
@@ -169,24 +205,26 @@ export default function HomeScreen() {
         </Pressable>
       )}
     </View>
-    <InsightCard compact={tight} status={insights?.ai_status} patterns={insights?.patterns} loading={loadingAI}
-      fallbackText={insightError ? 'Анализ временно недоступен. Нажмите, чтобы повторить загрузку' : undefined} onPress={openAnalysis} />
-    <View style={[styles.history, { maxHeight: 3 * rowHeight + 54 }]}>
-      <View style={styles.historyHeader}>
-        <Text style={styles.historyTitle} numberOfLines={1}>Последние траты</Text>
-        <IconButton name="chevron-forward" label="Все траты" onPress={() => router.push('/(tabs)/transactions')} />
-      </View>
-      <View testID="recent-expenses-list" style={styles.historyList} onLayout={({ nativeEvent }) => setHistoryHeight(nativeEvent.layout.height)}>
-        {visibleRows.map((row, i) => <TransactionCard key={row.id} transaction={row} compactHeight={rowHeight}
-          onConfirm={confirm} onLongPress={setSelected}
-          checkRef={i === pendingIndex ? targetCheck : undefined} cardRef={i === 0 ? targetCard : undefined} />)}
-        {!rows.length && (error ? (
-          <Pressable onPress={() => loadHistory()} accessibilityRole="button" accessibilityLabel={error + '. Повторить загрузку'}
-            style={styles.historyMessage}>
-            <Text style={t.caption} numberOfLines={1}>{error}</Text>
-            <Text style={styles.retry} numberOfLines={1}>Повторить</Text>
-          </Pressable>
-        ) : <Text style={styles.historyMessage} numberOfLines={1}>{loadingHistory ? 'Загрузка трат…' : 'Пока расходов нет'}</Text>)}
+    <View testID="home-cards" style={styles.cards} onLayout={({ nativeEvent }) => setCardsHeight(nativeEvent.layout.height)}>
+      <InsightCard height={insightHeight} maxLines={insightLines} status={insights?.ai_status} patterns={insights?.patterns} loading={loadingAI}
+        fallbackText={insightError ? 'Анализ временно недоступен. Нажмите, чтобы повторить загрузку' : undefined} onPress={openAnalysis} />
+      <View style={[styles.history, { maxHeight: historyHeaderHeight + Math.max(44, recentCount * rowHeight) }]}>
+        <View style={styles.historyHeader}>
+          <Text style={styles.historyTitle} numberOfLines={1}>Последние траты</Text>
+          <IconButton name="chevron-forward" label="Все траты" onPress={() => router.push('/(tabs)/transactions')} />
+        </View>
+        <View testID="recent-expenses-list" style={styles.historyList}>
+          {visibleRows.map((row, i) => <TransactionCard key={row.id} transaction={row} compactHeight={rowHeight}
+            onConfirm={confirm} onLongPress={setSelected}
+            checkRef={i === pendingIndex ? targetCheck : undefined} cardRef={i === 0 ? targetCard : undefined} />)}
+          {!rows.length && (error ? (
+            <Pressable onPress={() => loadHistory()} accessibilityRole="button" accessibilityLabel={error + '. Повторить загрузку'}
+              style={styles.historyMessage}>
+              <Text style={t.caption} numberOfLines={1}>{error}</Text>
+              <Text style={styles.retry} numberOfLines={1}>Повторить</Text>
+            </Pressable>
+          ) : <Text style={styles.historyMessage} numberOfLines={1}>{loadingHistory ? 'Загрузка трат…' : 'Пока расходов нет'}</Text>)}
+        </View>
       </View>
     </View>
     <View style={styles.actions}>
@@ -220,23 +258,28 @@ export default function HomeScreen() {
       <Button title="Удалить" danger onPress={() => setDeleting(true)} style={{ marginTop: 12 }} />
     </Sheet>
     <Confirm visible={deleting} title="Удалить трату?" message={selected?.description || ''} onCancel={() => setDeleting(false)} onConfirm={remove} confirmTitle="Удалить" />
-    {Boolean(message) && !hiddenTip && <Coachmark target={training === 0 ? targetMic : training === 2 ? targetCheck : targetCard} container={container} message={message} onDismiss={() => training === 2 ? setHiddenTip(true) : progress(training === 0 ? 1 : 4)} />}
+    {Boolean(message) && !hiddenTip && (training === 0 || (training === 2 ? pendingIndex >= 0 : visibleRows.length > 0)) && (
+      <Coachmark key={training} target={training === 0 ? targetMic : training === 2 ? targetCheck : targetCard}
+        container={container} message={message} layoutHeight={cardsHeight}
+        onDismiss={() => training === 2 ? setHiddenTip(true) : progress(training === 0 ? 1 : 4)} />
+    )}
   </View></Page>;
 }
 
 const styles = StyleSheet.create({
   page: { maxWidth: 460, paddingHorizontal: 15 },
   screen: { flex: 1, gap: 10, paddingTop: 6, paddingBottom: 10 },
+  cards: { flex: 1, minHeight: 0, gap: CARD_GAP },
   greeting: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   avatar: { width: 53, height: 53, borderRadius: radii.button, overflow: 'hidden' },
   avatarImage: { width: '100%', height: '100%' },
-  history: { ...shadows.card, flex: 1, backgroundColor: colors.white, borderRadius: radii.card, paddingHorizontal: 10, paddingBottom: 4 },
+  history: { ...shadows.card, flex: 1, backgroundColor: colors.white, borderRadius: radii.card, paddingHorizontal: 10, minHeight: 0, paddingBottom: HISTORY_BOTTOM_PADDING },
   historyHeader: { flexDirection: 'row', alignItems: 'center', paddingLeft: 6 },
   historyTitle: { ...t.body, flex: 1, fontFamily: 'Ubuntu_700Bold', color: colors.lavenderDark },
   historyList: { flex: 1, overflow: 'hidden' },
   historyMessage: { ...t.caption, alignSelf: 'stretch', textAlign: 'center', alignItems: 'center', justifyContent: 'center', padding: 6, minHeight: 44 },
   retry: { ...t.caption, color: colors.lavenderDark },
-  actions: { alignItems: 'center', gap: 6, marginTop: 'auto' },
+  actions: { alignItems: 'center', gap: 6, flexShrink: 0 },
   queueButton: { minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' },
   queueRow: { backgroundColor: colors.sand + '33', borderRadius: radii.card, padding: 12, marginBottom: 8 },
 });
