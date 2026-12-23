@@ -1,0 +1,589 @@
+{
+  "reference_date": "2026-12-16",
+  "kind": "real_text_only",
+  "metrics": {
+    "amount": 100.0,
+    "date": 100.0,
+    "category": 100.0,
+    "category_match": 100.0,
+    "fully_correct": 100.0
+  },
+  "results": [
+    {
+      "input": "Кофе 300 рублей",
+      "expected": {
+        "amount": "300",
+        "date": "2026-12-16",
+        "category": "Рестораны и кафе",
+        "category_match": "exact"
+      },
+      "actual": {
+        "amount": "300",
+        "category": "Рестораны и кафе",
+        "date": "2026-12-16",
+        "description": "Кофе",
+        "category_match": "exact",
+        "suggested_new_category": null
+      },
+      "checks": {
+        "amount": true,
+        "date": true,
+        "category": true,
+        "category_match": true
+      },
+      "fully_correct": true
+    },
+    {
+      "input": "Кофе 300 рублей вчера",
+      "expected": {
+        "amount": "300",
+        "date": "2026-12-15",
+        "category": "Рестораны и кафе",
+        "category_match": "exact"
+      },
+      "actual": {
+        "amount": "300",
+        "category": "Рестораны и кафе",
+        "date": "2026-12-15",
+        "description": "Кофе",
+        "category_match": "exact",
+        "suggested_new_category": null
+      },
+      "checks": {
+        "amount": true,
+        "date": true,
+        "category": true,
+        "category_match": true
+      },
+      "fully_correct": true
+    },
+    {
+      "input": "Потратила 1250 рублей на продукты",
+      "expected": {
+        "amount": "1250",
+        "date": "2026-12-16",
+        "category": "Продукты",
+        "category_match": "exact"
+      },
+      "actual": {
+        "amount": "1250",
+        "category": "Продукты",
+        "date": "2026-12-16",
+        "description": "Покупка продуктов",
+        "category_match": "exact",
+        "suggested_new_category": null
+      },
+      "checks": {
+        "amount": true,
+        "date": true,
+        "category": true,
+        "category_match": true
+      },
+      "fully_correct": true
+    },
+    {
+      "input": "Купил корм для кошки за 500 рублей",
+      "expected": {
+        "amount": "500",
+        "date": "2026-12-16",
+        "category": "Питомцы",
+        "category_match": "exact"
+      },
+      "actual": {
+        "amount": "500",
+        "category": "Питомцы",
+        "date": "2026-12-16",
+        "description": "Корм для кошки",
+        "category_match": "exact",
+        "suggested_new_category": null
+      },
+      "checks": {
+        "amount": true,
+        "date": true,
+        "category": true,
+        "category_match": true
+      },
+      "fully_correct": true
+    },
+    {
+      "input": "Погашение кредита 15000 рублей",
+      "expected": {
+        "amount": "15000",
+        "date": "2026-12-16",
+        "category": "Финансы",
+        "category_match": "exact"
+      },
+      "actual": {
+        "amount": "15000",
+        "category": "Финансы",
+        "date": "2026-12-16",
+        "description": "Погашение кредита",
+        "category_match": "exact",
+        "suggested_new_category": null
+      },
+      "checks": {
+        "amount": true,
+        "date": true,
+        "category": true,
+        "category_match": true
+      },
+      "fully_correct": true
+    },
+    {
+      "input": "Подписка на нейросеть 500 рублей",
+      "expected": {
+        "amount": "500",
+        "date": "2026-12-16",
+        "category": "Прочее",
+        "category_match": "suggested"
+      },
+      "actual": {
+        "amount": "500",
+        "category": "Прочее",
+        "date": "2026-12-16",
+        "description": "Подписка на нейросеть",
+        "category_match": "suggested",
+        "suggested_new_category": "Программное обеспечение"
+      },
+      "checks": {
+        "amount": true,
+        "date": true,
+        "category": true,
+        "category_match": true
+      },
+      "fully_correct": true
+    },
+    {
+      "input": "Купил билет за 1250 рублей 50 копеек",
+      "expected": {
+        "amount": "1250.50",
+        "date": "2026-12-16",
+        "category": "Транспорт",
+        "category_match": "exact"
+      },
+      "actual": {
+        "amount": "1250.50",
+        "category": "Транспорт",
+        "date": "2026-12-16",
+        "description": "Билет",
+        "category_match": "exact",
+        "suggested_new_category": null
+      },
+      "checks": {
+        "amount": true,
+        "date": true,
+        "category": true,
+        "category_match": true
+      },
+      "fully_correct": true
+    },
+    {
+      "input": "Книги для учёбы за восемьсот рублей",
+      "expected": {
+        "amount": "800",
+        "date": "2026-12-16",
+        "category": "Образование",
+        "category_match": "exact"
+      },
+      "actual": {
+        "amount": "800",
+        "category": "Образование",
+        "date": "2026-12-16",
+        "description": "Книги для учёбы",
+        "category_match": "exact",
+        "suggested_new_category": null
+      },
+      "checks": {
+        "amount": true,
+        "date": true,
+        "category": true,
+        "category_match": true
+      },
+      "fully_correct": true
+    },
+    {
+      "input": "Бензин 2700 рублей позавчера",
+      "expected": {
+        "amount": "2700",
+        "date": "2026-12-14",
+        "category": "Транспорт",
+        "category_match": "exact"
+      },
+      "actual": {
+        "amount": "2700",
+        "category": "Транспорт",
+        "date": "2026-12-14",
+        "description": "Бензин",
+        "category_match": "exact",
+        "suggested_new_category": null
+      },
+      "checks": {
+        "amount": true,
+        "date": true,
+        "category": true,
+        "category_match": true
+      },
+      "fully_correct": true
+    },
+    {
+      "input": "Молоко и хлеб двести рублей",
+      "expected": {
+        "amount": "200",
+        "date": "2026-12-16",
+        "category": "Продукты",
+        "category_match": "exact"
+      },
+      "actual": {
+        "amount": "200",
+        "category": "Продукты",
+        "date": "2026-12-16",
+        "description": "Молоко и хлеб",
+        "category_match": "exact",
+        "suggested_new_category": null
+      },
+      "checks": {
+        "amount": true,
+        "date": true,
+        "category": true,
+        "category_match": true
+      },
+      "fully_correct": true
+    },
+    {
+      "input": "Оплата интернета 700 рублей",
+      "expected": {
+        "amount": "700",
+        "date": "2026-12-16",
+        "category": "Связь и интернет",
+        "category_match": "exact"
+      },
+      "actual": {
+        "amount": "700",
+        "category": "Связь и интернет",
+        "date": "2026-12-16",
+        "description": "Оплата интернета",
+        "category_match": "exact",
+        "suggested_new_category": null
+      },
+      "checks": {
+        "amount": true,
+        "date": true,
+        "category": true,
+        "category_match": true
+      },
+      "fully_correct": true
+    },
+    {
+      "input": "Аптека 550,50 рублей",
+      "expected": {
+        "amount": "550.50",
+        "date": "2026-12-16",
+        "category": "Здоровье",
+        "category_match": "exact"
+      },
+      "actual": {
+        "amount": "550.50",
+        "category": "Здоровье",
+        "date": "2026-12-16",
+        "description": "Аптека",
+        "category_match": "exact",
+        "suggested_new_category": null
+      },
+      "checks": {
+        "amount": true,
+        "date": true,
+        "category": true,
+        "category_match": true
+      },
+      "fully_correct": true
+    },
+    {
+      "input": "Кроссовки за 4500 рублей",
+      "expected": {
+        "amount": "4500",
+        "date": "2026-12-16",
+        "category": "Одежда",
+        "category_match": "exact"
+      },
+      "actual": {
+        "amount": "4500",
+        "category": "Одежда",
+        "date": "2026-12-16",
+        "description": "Кроссовки",
+        "category_match": "exact",
+        "suggested_new_category": null
+      },
+      "checks": {
+        "amount": true,
+        "date": true,
+        "category": true,
+        "category_match": true
+      },
+      "fully_correct": true
+    },
+    {
+      "input": "Абонемент в спортзал за 2500 рублей",
+      "expected": {
+        "amount": "2500",
+        "date": "2026-12-16",
+        "category": "Спорт",
+        "category_match": "exact"
+      },
+      "actual": {
+        "amount": "2500",
+        "category": "Спорт",
+        "date": "2026-12-16",
+        "description": "Абонемент в спортзал",
+        "category_match": "exact",
+        "suggested_new_category": null
+      },
+      "checks": {
+        "amount": true,
+        "date": true,
+        "category": true,
+        "category_match": true
+      },
+      "fully_correct": true
+    },
+    {
+      "input": "Парикмахер 1200 рублей",
+      "expected": {
+        "amount": "1200",
+        "date": "2026-12-16",
+        "category": "Красота",
+        "category_match": "exact"
+      },
+      "actual": {
+        "amount": "1200",
+        "category": "Красота",
+        "date": "2026-12-16",
+        "description": "Парикмахер",
+        "category_match": "exact",
+        "suggested_new_category": null
+      },
+      "checks": {
+        "amount": true,
+        "date": true,
+        "category": true,
+        "category_match": true
+      },
+      "fully_correct": true
+    },
+    {
+      "input": "Купил ноутбук за 45000",
+      "expected": {
+        "amount": "45000",
+        "date": "2026-12-16",
+        "category": "Техника",
+        "category_match": "exact"
+      },
+      "actual": {
+        "amount": "45000",
+        "category": "Техника",
+        "date": "2026-12-16",
+        "description": "Ноутбук",
+        "category_match": "exact",
+        "suggested_new_category": null
+      },
+      "checks": {
+        "amount": true,
+        "date": true,
+        "category": true,
+        "category_match": true
+      },
+      "fully_correct": true
+    },
+    {
+      "input": "Подарок маме 3500 рублей",
+      "expected": {
+        "amount": "3500",
+        "date": "2026-12-16",
+        "category": "Подарки",
+        "category_match": "exact"
+      },
+      "actual": {
+        "amount": "3500",
+        "category": "Подарки",
+        "date": "2026-12-16",
+        "description": "Подарок маме",
+        "category_match": "exact",
+        "suggested_new_category": null
+      },
+      "checks": {
+        "amount": true,
+        "date": true,
+        "category": true,
+        "category_match": true
+      },
+      "fully_correct": true
+    },
+    {
+      "input": "Детский сад 5000 рублей",
+      "expected": {
+        "amount": "5000",
+        "date": "2026-12-16",
+        "category": "Дети",
+        "category_match": "exact"
+      },
+      "actual": {
+        "amount": "5000",
+        "category": "Дети",
+        "date": "2026-12-16",
+        "description": "Детский сад",
+        "category_match": "exact",
+        "suggested_new_category": null
+      },
+      "checks": {
+        "amount": true,
+        "date": true,
+        "category": true,
+        "category_match": true
+      },
+      "fully_correct": true
+    },
+    {
+      "input": "Кино 700 рублей",
+      "expected": {
+        "amount": "700",
+        "date": "2026-12-16",
+        "category": "Развлечения",
+        "category_match": "exact"
+      },
+      "actual": {
+        "amount": "700",
+        "category": "Развлечения",
+        "date": "2026-12-16",
+        "description": "Кино",
+        "category_match": "exact",
+        "suggested_new_category": null
+      },
+      "checks": {
+        "amount": true,
+        "date": true,
+        "category": true,
+        "category_match": true
+      },
+      "fully_correct": true
+    },
+    {
+      "input": "Кофэ двести п ятьдесят рублей",
+      "expected": {
+        "amount": "250",
+        "date": "2026-12-16",
+        "category": "Рестораны и кафе",
+        "category_match": "exact"
+      },
+      "actual": {
+        "amount": "250",
+        "category": "Рестораны и кафе",
+        "date": "2026-12-16",
+        "description": "Кофе",
+        "category_match": "exact",
+        "suggested_new_category": null
+      },
+      "checks": {
+        "amount": true,
+        "date": true,
+        "category": true,
+        "category_match": true
+      },
+      "fully_correct": true
+    },
+    {
+      "input": "Обед 450 рублей 5 декабря",
+      "expected": {
+        "amount": "450",
+        "date": "2026-12-05",
+        "category": "Рестораны и кафе",
+        "category_match": "exact"
+      },
+      "actual": {
+        "amount": "450",
+        "category": "Рестораны и кафе",
+        "date": "2026-12-05",
+        "description": "Обед",
+        "category_match": "exact",
+        "suggested_new_category": null
+      },
+      "checks": {
+        "amount": true,
+        "date": true,
+        "category": true,
+        "category_match": true
+      },
+      "fully_correct": true
+    },
+    {
+      "input": "Подписка на нейросеть 500 рублей",
+      "expected": {
+        "amount": "500",
+        "date": "2026-12-16",
+        "category": "Подписки",
+        "category_match": "exact"
+      },
+      "actual": {
+        "amount": "500",
+        "category": "Подписки",
+        "date": "2026-12-16",
+        "description": "Подписка на нейросеть",
+        "category_match": "exact",
+        "suggested_new_category": null
+      },
+      "checks": {
+        "amount": true,
+        "date": true,
+        "category": true,
+        "category_match": true
+      },
+      "fully_correct": true
+    },
+    {
+      "input": "Купил фигурку для коллекции за 900 рублей",
+      "expected": {
+        "amount": "900",
+        "date": "2026-12-16",
+        "category": "Коллекция",
+        "category_match": "exact"
+      },
+      "actual": {
+        "amount": "900",
+        "category": "Коллекция",
+        "date": "2026-12-16",
+        "description": "Фигурка для коллекции",
+        "category_match": "exact",
+        "suggested_new_category": null
+      },
+      "checks": {
+        "amount": true,
+        "date": true,
+        "category": true,
+        "category_match": true
+      },
+      "fully_correct": true
+    },
+    {
+      "input": "Купил неизвестную штуку за 100 рублей",
+      "expected": {
+        "amount": "100",
+        "date": "2026-12-16",
+        "category": "Прочее",
+        "category_match": "unknown"
+      },
+      "actual": {
+        "amount": "100",
+        "category": "Прочее",
+        "date": "2026-12-16",
+        "description": "Неизвестная покупка",
+        "category_match": "unknown",
+        "suggested_new_category": null
+      },
+      "checks": {
+        "amount": true,
+        "date": true,
+        "category": true,
+        "category_match": true
+      },
+      "fully_correct": true
+    }
+  ]
+}

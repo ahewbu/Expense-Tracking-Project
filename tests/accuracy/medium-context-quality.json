@@ -1,0 +1,247 @@
+{
+  "versions": {
+    "faster-whisper": "1.0.3",
+    "ctranslate2": "4.9.3",
+    "av": "12.3.0",
+    "numpy": "2.4.6",
+    "onnxruntime": "1.32.0",
+    "tokenizers": "0.23.3",
+    "huggingface-hub": "2.7.0"
+  },
+  "profiles": {
+    "small-baseline": {
+      "files": [
+        {
+          "file": "Новая запись 10.m4a",
+          "reference": null,
+          "text": "Купила ботинки",
+          "duration_seconds": 3.093,
+          "seconds": 1.558
+        },
+        {
+          "file": "Новая запись 11.m4a",
+          "reference": null,
+          "text": "кофе 250 рублей",
+          "duration_seconds": 2.795,
+          "seconds": 1.541
+        },
+        {
+          "file": "Новая запись 12.m4a",
+          "reference": null,
+          "text": "Подписка на программное обеспечение.",
+          "duration_seconds": 2.816,
+          "seconds": 1.664
+        },
+        {
+          "file": "Новая запись 13.m4a",
+          "reference": null,
+          "text": "Цветы за 3500 рублей.",
+          "duration_seconds": 3.157,
+          "seconds": 1.638
+        },
+        {
+          "file": "Новая запись 14.m4a",
+          "reference": null,
+          "text": "А платилась стоматологические услуги за 8 тысяч рублей.",
+          "duration_seconds": 4.416,
+          "seconds": 1.743
+        },
+        {
+          "file": "Новая запись 15.m4a",
+          "reference": null,
+          "text": "Субтитры субтитров Н.Новикова",
+          "duration_seconds": 7.552,
+          "seconds": 2.732
+        },
+        {
+          "file": "Новая запись 6.m4a",
+          "reference": null,
+          "text": "Зимняя куртка 6 тысяч рублей.",
+          "duration_seconds": 3.605,
+          "seconds": 1.762
+        },
+        {
+          "file": "Новая запись 7.m4a",
+          "reference": null,
+          "text": "Демо-сезонная куртка 7 тысяч рублей.",
+          "duration_seconds": 3.541,
+          "seconds": 1.652
+        },
+        {
+          "file": "Новая запись 8.m4a",
+          "reference": null,
+          "text": "Купила контактные линзы за 2000 рублей.",
+          "duration_seconds": 3.349,
+          "seconds": 1.772
+        },
+        {
+          "file": "Новая запись 9.m4a",
+          "reference": null,
+          "text": "Тирак купил ноутбук за 45 тысяч рублей.",
+          "duration_seconds": 3.477,
+          "seconds": 1.887
+        }
+      ],
+      "errors": 0,
+      "empty_transcripts": 0,
+      "scored_files": 0,
+      "corpus_wer_percent": null
+    },
+    "small-context": {
+      "files": [
+        {
+          "file": "Новая запись 10.m4a",
+          "reference": null,
+          "text": "Купила ботинки.",
+          "duration_seconds": 3.093,
+          "seconds": 1.691
+        },
+        {
+          "file": "Новая запись 11.m4a",
+          "reference": null,
+          "text": "Кофе 250 рублей.",
+          "duration_seconds": 2.795,
+          "seconds": 1.866
+        },
+        {
+          "file": "Новая запись 12.m4a",
+          "reference": null,
+          "text": "Подписка на программное обеспечение.",
+          "duration_seconds": 2.816,
+          "seconds": 1.79
+        },
+        {
+          "file": "Новая запись 13.m4a",
+          "reference": null,
+          "text": "Цветы за 3500 рублей.",
+          "duration_seconds": 3.157,
+          "seconds": 1.711
+        },
+        {
+          "file": "Новая запись 14.m4a",
+          "reference": null,
+          "text": "Оплатил астоматологические услуги за 8000 рублей.",
+          "duration_seconds": 4.416,
+          "seconds": 1.872
+        },
+        {
+          "file": "Новая запись 15.m4a",
+          "reference": null,
+          "text": "Редактор субтитров И.Бойкова",
+          "duration_seconds": 7.552,
+          "seconds": 1.941
+        },
+        {
+          "file": "Новая запись 6.m4a",
+          "reference": null,
+          "text": "Зимняя куртка 6 тысяч рублей.",
+          "duration_seconds": 3.605,
+          "seconds": 1.897
+        },
+        {
+          "file": "Новая запись 7.m4a",
+          "reference": null,
+          "text": "Демисезонная куртка 7000 рублей.",
+          "duration_seconds": 3.541,
+          "seconds": 1.869
+        },
+        {
+          "file": "Новая запись 8.m4a",
+          "reference": null,
+          "text": "Купила контактные линзы за 2000 рублей.",
+          "duration_seconds": 3.349,
+          "seconds": 1.835
+        },
+        {
+          "file": "Новая запись 9.m4a",
+          "reference": null,
+          "text": "Тирак купил ноутбук за 45 тысяч рублей.",
+          "duration_seconds": 3.477,
+          "seconds": 1.764
+        }
+      ],
+      "errors": 0,
+      "empty_transcripts": 0,
+      "scored_files": 0,
+      "corpus_wer_percent": null
+    },
+    "medium-context": {
+      "files": [
+        {
+          "file": "Новая запись 10.m4a",
+          "reference": null,
+          "text": "Купила ботинки.",
+          "duration_seconds": 3.093,
+          "seconds": 4.747
+        },
+        {
+          "file": "Новая запись 11.m4a",
+          "reference": null,
+          "text": "Кофе 250 рублей.",
+          "duration_seconds": 2.795,
+          "seconds": 4.779
+        },
+        {
+          "file": "Новая запись 12.m4a",
+          "reference": null,
+          "text": "Подписка на программное обеспечение.",
+          "duration_seconds": 2.816,
+          "seconds": 5.058
+        },
+        {
+          "file": "Новая запись 13.m4a",
+          "reference": null,
+          "text": "Цветы за 3500 рублей.",
+          "duration_seconds": 3.157,
+          "seconds": 4.765
+        },
+        {
+          "file": "Новая запись 14.m4a",
+          "reference": null,
+          "text": "Оплатила стоматологические услуги за 8 тысяч рублей.",
+          "duration_seconds": 4.416,
+          "seconds": 5.318
+        },
+        {
+          "file": "Новая запись 15.m4a",
+          "reference": null,
+          "text": "Редактор субтитров А.Синецкая Корректор А.Кулакова",
+          "duration_seconds": 7.552,
+          "seconds": 5.728
+        },
+        {
+          "file": "Новая запись 6.m4a",
+          "reference": null,
+          "text": "Зимняя куртка 6 тысяч рублей.",
+          "duration_seconds": 3.605,
+          "seconds": 4.807
+        },
+        {
+          "file": "Новая запись 7.m4a",
+          "reference": null,
+          "text": "Демисезонная куртка 7 тысяч рублей.",
+          "duration_seconds": 3.541,
+          "seconds": 4.986
+        },
+        {
+          "file": "Новая запись 8.m4a",
+          "reference": null,
+          "text": "Купила контактные линзы за 2000 рублей.",
+          "duration_seconds": 3.349,
+          "seconds": 5.323
+        },
+        {
+          "file": "Новая запись 9.m4a",
+          "reference": null,
+          "text": "Вчера купил ноутбук за 45 тысяч рублей.",
+          "duration_seconds": 3.477,
+          "seconds": 5.063
+        }
+      ],
+      "errors": 0,
+      "empty_transcripts": 0,
+      "scored_files": 0,
+      "corpus_wer_percent": null
+    }
+  }
+}
